@@ -4,15 +4,23 @@
 //         * ticking "done" completes that line via the Tasks plugin instead,
 //           and the note itself stays open (done: false)
 //         * "scheduled"/"due"/"start" are kept in sync with the open line's ⏳ / 📅 / 🛫
-//  4.   buttons in bases: → sets a property, ↑/↓ reorder (order-today / order-project 1…N), when menu
+//  4.   buttons in bases: → sets a property, ↑/↓ swap rows (keeping their numbers), when menu
 //  5.   command "New task": window with name, project, when, dates, tags, person
 //  6.   settings tab: paths, categories, lists and property names (saved in data.json)
+//  7.   order rules:
+//         order-today   only tasks in Today (when: today, open or done today, started,
+//                       not waiting/assigned). Coming in -> right after the last task done
+//                       today; leaving -> cleared; done today -> stays.
+//                       Start of day: tasks whose scheduled/due arrived -> when: today.
+//         order-project checklist of the whole project (done tasks keep their number).
+//                       New task: when today -> right after the last done one, else bottom.
+//                       Moved to another project -> bottom. Otherwise only ↑/↓ change it.
 //
 // Everything is registered through the plugin, so disabling it removes it all.
 // To apply a change to this file: disable and enable the plugin.
 // Settings apply immediately (they are read each time they are used).
 
-const { Plugin, PluginSettingTab, Notice, Menu, Modal, Setting } = require("obsidian");
+const { Plugin, PluginSettingTab, Notice, Menu, Modal, Setting, getAllTags } = require("obsidian");
 
 // Defaults for the settings tab. Changing the order property names here or in the
 // settings does NOT change the bases: Tasks today.base / Project tasks.base must match.
@@ -34,6 +42,7 @@ const DEFAULTS = {
 const LINK_PREFIX = "obsidian://adv-uri?";
 const LAST_PROJECT = "quick-add-last-project";   // local storage: last chosen project
 const LAST_WHEN = "new-task-last-when";          // local storage: last chosen when
+const LAST_DAY = "nik-tasks-last-day";           // local storage: last day the start-of-day job ran
 
 const today = () => window.moment().format("YYYY-MM-DD");
 const isTask = fm => fm?.type === "task";
@@ -184,20 +193,125 @@ module.exports = class NikTasks extends Plugin {
 		this.addSettingTab(new NikTasksSettingTab(app, this));
 		const lastDone = new Map();       // path -> last seen "done" value (in memory only)
 
-		// 1. Snapshot: remember the current done state of every task note
+		// Shared helpers
+		const fmOf = f => app.metadataCache.getFileCache(f)?.frontmatter;
+		const taskFiles = () => app.vault.getMarkdownFiles().filter(f => isTask(fmOf(f)));
+		const setProp = (f, key, value) => app.fileManager.processFrontMatter(f, fm => { fm[key] = value; });
+		const isNum = n => typeof n === "number" && Number.isFinite(n);
+		const sleep = ms => new Promise(r => window.setTimeout(r, ms));
+
+		// In Today = the rows of Tasks today.base. Keep both in sync:
+		//   when: today, open or done today, started, not tagged waiting/assigned
+		const isInToday = f => {
+			const cache = app.metadataCache.getFileCache(f);
+			const fm = cache?.frontmatter;
+			if (!isTask(fm) || fm.when !== "today") return false;
+			if (fm.done === true && asDate(fm.completed) !== today()) return false;
+			const start = asDate(fm.start);
+			if (start && start > today()) return false;
+			const tags = (getAllTags(cache) ?? []).map(t => t.toLowerCase());
+			return !tags.includes("#waiting") && !tags.includes("#assigned");
+		};
+		const todayMembers = () => taskFiles().filter(isInToday);
+		const projectMembers = folder => taskFiles().filter(f => f.path.startsWith(folder + "/"));
+
+		// Make room for `count` new entries right after the last done member (the highest
+		// number among done members; none done -> the top). Members from that spot down
+		// move by `count`, but only if the spot is taken. Returns the first new number.
+		const makeRoomAfterDone = async (members, key, count = 1) => {
+			const numbered = members.map(f => ({ f, fm: fmOf(f) })).filter(x => isNum(x.fm?.[key]));
+			const pos = 1 + Math.max(0, ...numbered.filter(x => x.fm.done === true).map(x => x.fm[key]));
+			const below = numbered.filter(x => x.fm[key] >= pos);
+			if (below.some(x => x.fm[key] < pos + count)) {
+				for (const x of below) {
+					await app.fileManager.processFrontMatter(x.f, fm => { if (isNum(fm[key])) fm[key] += count; });
+				}
+			}
+			return pos;
+		};
+		const bottom = (members, key) => 1 + Math.max(0, ...members.map(f => fmOf(f)?.[key]).filter(isNum));
+
+		// order-today follows "in Today": newcomers get a number right after the last
+		// task done today, tasks that left get it cleared.
+		let batching = false;             // start-of-day job running: single-file updates wait
+		const hasOrderToday = f => {
+			const n = fmOf(f)?.[s.orderToday];
+			return n !== null && n !== undefined && n !== "";
+		};
+		const reconcileOne = async f => {
+			if (batching) return;
+			const inside = isInToday(f);
+			if (inside && !isNum(fmOf(f)?.[s.orderToday])) {
+				const pos = await makeRoomAfterDone(todayMembers().filter(x => x !== f), s.orderToday);
+				await setProp(f, s.orderToday, pos);
+			} else if (!inside && hasOrderToday(f)) {
+				await setProp(f, s.orderToday, null);
+			}
+		};
+		const reconcileAll = async () => {
+			const files = taskFiles();
+			for (const f of files.filter(f => !isInToday(f) && hasOrderToday(f))) await setProp(f, s.orderToday, null);
+			const inside = files.filter(isInToday);
+			const newcomers = inside.filter(f => !isNum(fmOf(f)?.[s.orderToday]))
+				.sort((a, b) => a.basename.localeCompare(b.basename));
+			if (!newcomers.length) return;
+			const pos = await makeRoomAfterDone(inside.filter(f => !newcomers.includes(f)), s.orderToday, newcomers.length);
+			for (let k = 0; k < newcomers.length; k++) await setProp(newcomers[k], s.orderToday, pos + k);
+		};
+
+		// Start of day: on startup and every 5 minutes (only acts when the date changed)
+		//  - open tasks whose scheduled/due date arrived since the last processed day -> when: today
+		//    (only dates after that day, so a task you kicked out is not pulled back)
+		//  - then order-today is reconciled for all tasks (done yesterday -> cleared)
+		let dayJobRunning = false;
+		const dayJob = async force => {
+			const t = today();
+			const last = app.loadLocalStorage(LAST_DAY);
+			if ((last === t && !force) || dayJobRunning) return;
+			dayJobRunning = batching = true;
+			try {
+				if (last !== t) {
+					const from = last ?? window.moment().subtract(1, "day").format("YYYY-MM-DD");
+					const arrived = taskFiles().filter(f => {
+						const fm = fmOf(f);
+						if (fm.done === true || fm.when === "today") return false;
+						return [asDate(fm.scheduled), asDate(fm.due)].some(d => d && d > from && d <= t);
+					});
+					for (const f of arrived) await setProp(f, "when", "today");
+					const end = Date.now() + 5000;      // wait until the cache shows the change
+					while (arrived.some(f => fmOf(f)?.when !== "today") && Date.now() < end) await sleep(100);
+					app.saveLocalStorage(LAST_DAY, t);
+				}
+				await reconcileAll();
+			} finally {
+				dayJobRunning = batching = false;
+			}
+		};
+		this.registerInterval(window.setInterval(() => dayJob(false), 5 * 60 * 1000));
+
+		// 1. Snapshot: remember the current done state of every task note,
+		//    then run the start-of-day job once the metadata cache has loaded
 		app.workspace.onLayoutReady(() => {
 			for (const file of app.vault.getMarkdownFiles()) {
-				const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+				const fm = fmOf(file);
 				if (isTask(fm)) lastDone.set(file.path, fm.done === true);
 			}
+			window.setTimeout(() => dayJob(true), 3000);
 		});
 
-		// 2. Keep the snapshot correct when a task note is renamed or moved
-		this.registerEvent(app.vault.on("rename", (file, oldPath) => {
+		// 2. Keep the snapshot correct when a task note is renamed or moved.
+		//    Moved to another project folder -> bottom of that project's order.
+		//    (Folder renamed: the old folder is gone, the order stays as it is.)
+		this.registerEvent(app.vault.on("rename", async (file, oldPath) => {
 			if (lastDone.has(oldPath)) {
 				lastDone.set(file.path, lastDone.get(oldPath));
 				lastDone.delete(oldPath);
 			}
+			const oldFolder = oldPath.slice(0, oldPath.lastIndexOf("/"));
+			if (!isTask(fmOf(file)) || file.parent?.path === oldFolder) return;
+			if (!app.vault.getAbstractFileByPath(oldFolder)) return;
+			const members = projectMembers(file.parent.path).filter(f => f !== file);
+			await setProp(file, s.orderProject, bottom(members, s.orderProject));
 		}));
 
 		// 3. React to changes
@@ -210,8 +324,9 @@ module.exports = class NikTasks extends Plugin {
 			lastDone.set(file.path, done);
 			const recurring = findRecurringLine(data, cache);
 
-			// 3a. Recurring note ticked: complete the 🔁 line via Tasks, keep note open.
-			//     One single write (line + done: false) so sync never sees a half state.
+			// 3a. Recurring note ticked: complete the 🔁 line via Tasks, keep note open,
+			//     and send it back to later (the start-of-day job brings it back on its date).
+			//     One single write so sync never sees a half state.
 			if (done && wasDone === false && recurring) {
 				const tasksApi = app.plugins.plugins["obsidian-tasks-plugin"]?.apiV1;
 				if (!tasksApi) {
@@ -226,7 +341,8 @@ module.exports = class NikTasks extends Plugin {
 					lines.splice(recurring.index, 1, toggled);
 					ok = true;
 					return lines.join("\n")
-						.replace(/^(---\n[\s\S]*?^)done:[ \t]*true[ \t]*$/m, "$1done: false");
+						.replace(/^(---\n[\s\S]*?^)done:[ \t]*true[ \t]*$/m, "$1done: false")
+						.replace(/^(---\n[\s\S]*?^)when:[ \t]*today[ \t]*$/m, "$1when: later");
 				});
 				if (!ok) new Notice(`Nik Tasks: "${file.basename}" changed meanwhile, untick and tick again`);
 				return;
@@ -257,14 +373,18 @@ module.exports = class NikTasks extends Plugin {
 					});
 				}
 			}
+
+			// 3e. order-today: number when it came into Today, clear when it left
+			await reconcileOne(file);
 		}));
 
 		// 4. Buttons in bases: formula links like obsidian://adv-uri?vault=Notes&filepath=…
 		//      &frontmatterkey=when&data=later  -> set that property
 		//      &move=up | &move=down [&key=<property>]
 		//                                       -> swap with the row above/below in that
-		//                                          table, then renumber that property
-		//                                          (default: the Today order setting) 1…N
+		//                                          table; the visible rows keep the numbers
+		//                                          they had (hidden rows are never touched)
+		//                                          (default key: the Today order setting)
 		//      &menu=when                       -> menu with the when values (settings)
 		//    Handled here directly (instant). Other links are left alone.
 		const menus = () => ({ when: s.whenValues });
@@ -277,23 +397,28 @@ module.exports = class NikTasks extends Plugin {
 			const paths = [...new Set([...view.querySelectorAll('a[href*="&move=up"]')].map(pathOf))];
 			const i = paths.indexOf(file.path), j = i + d;
 			if (i < 0 || j < 0 || j >= paths.length) return;          // already at the top/bottom
-			[paths[i], paths[j]] = [paths[j], paths[i]];
-			for (let k = 0; k < paths.length; k++) {
-				const f = app.vault.getAbstractFileByPath(paths[k]);
-				if (!f || app.metadataCache.getFileCache(f)?.frontmatter?.[key] === k + 1) continue;
-				await app.fileManager.processFrontMatter(f, fm => { fm[key] = k + 1; });
+			const files = paths.map(p => app.vault.getAbstractFileByPath(p));
+			if (files.some(f => !f)) return;
+			// The numbers the visible rows have now, ascending. Rows without a number (or
+			// duplicates) get new numbers after the highest anywhere, so no hidden row is hit.
+			const nums = [...new Set(files.map(f => fmOf(f)?.[key]).filter(isNum))].sort((x, y) => x - y);
+			let next = 1 + Math.max(0, ...taskFiles().map(f => fmOf(f)?.[key]).filter(isNum));
+			while (nums.length < files.length) nums.push(next++);
+			[files[i], files[j]] = [files[j], files[i]];
+			for (let k = 0; k < files.length; k++) {
+				if (fmOf(files[k])?.[key] !== nums[k]) await setProp(files[k], key, nums[k]);
 			}
 		};
 
 		// Menu with the allowed values; the current one is ticked
 		const showMenu = (e, file, key, values) => {
-			const current = app.metadataCache.getFileCache(file)?.frontmatter?.[key];
+			const current = fmOf(file)?.[key];
 			const menu = new Menu();
 			for (const value of values) {
 				menu.addItem(item => item
 					.setTitle(value)
 					.setChecked(value === current)
-					.onClick(() => app.fileManager.processFrontMatter(file, fm => { fm[key] = value; })));
+					.onClick(() => setProp(file, key, value)));
 			}
 			menu.showAtMouseEvent(e);
 		};
@@ -311,7 +436,7 @@ module.exports = class NikTasks extends Plugin {
 			const menuValues = Object.hasOwn(menus(), menu ?? "") ? menus()[menu] : null;
 			if (key && params.has("data")) {
 				stop(e);
-				await app.fileManager.processFrontMatter(file, fm => { fm[key] = params.get("data"); });
+				await setProp(file, key, params.get("data"));
 			} else if (move === "up" || move === "down") {
 				stop(e);
 				await moveRow(a, file, move === "up" ? -1 : 1, params.get("key") ?? s.orderToday);
@@ -322,11 +447,12 @@ module.exports = class NikTasks extends Plugin {
 		}, { capture: true });
 
 		// 5. New task: command "New task" opens the window (hotkey in Obsidian settings).
-		//    Project and when are remembered; both order properties go to the bottom.
+		//    Project and when are remembered. order-project: when today -> right after
+		//    the project's last done task, else the bottom. order-today is set by 3e.
 		const activeProjects = () => app.vault.getMarkdownFiles()
 			.filter(f => f.path.startsWith(s.projectsFolder + "/"))
 			.filter(f => {
-				const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+				const fm = fmOf(f);
 				if (!fm) return false;
 				const status = fm.status === true ? "on" : String(fm.status ?? "").toLowerCase();
 				return hasCategory(fm, s.projectCategory) && s.activeStatuses.includes(status);
@@ -338,18 +464,9 @@ module.exports = class NikTasks extends Plugin {
 			}))
 			.sort((a, b) => a.label.localeCompare(b.label));
 
-		const nextOrder = () => 1 + Math.max(0, ...app.vault.getMarkdownFiles()
-			.map(f => app.metadataCache.getFileCache(f)?.frontmatter)
-			.filter(fm => isTask(fm) && (fm.done !== true || asDate(fm.completed) === today()))
-			.map(fm => Number(fm[s.orderToday]) || 0));
-
-		const nextOrderProject = folder => 1 + Math.max(0, ...app.vault.getMarkdownFiles()
-			.filter(f => f.path.startsWith(folder + "/"))
-			.map(f => Number(app.metadataCache.getFileCache(f)?.frontmatter?.[s.orderProject]) || 0));
-
 		const people = () => app.vault.getMarkdownFiles()
 			.filter(f => !f.path.startsWith("_Meta/"))       // skip the Person template
-			.filter(f => hasCategory(app.metadataCache.getFileCache(f)?.frontmatter, s.peopleCategory))
+			.filter(f => hasCategory(fmOf(f), s.peopleCategory))
 			.map(f => f.basename)
 			.sort((a, b) => a.localeCompare(b));
 
@@ -371,8 +488,10 @@ module.exports = class NikTasks extends Plugin {
 			app.saveLocalStorage(LAST_PROJECT, choice.folder);
 			app.saveLocalStorage(LAST_WHEN, v.when);
 			if (!app.vault.getAbstractFileByPath(choice.folder)) await app.vault.createFolder(choice.folder);
-			const order = nextOrder();
-			const orderProject = nextOrderProject(choice.folder);
+			const members = projectMembers(choice.folder);
+			const orderProject = v.when === "today"
+				? await makeRoomAfterDone(members, s.orderProject)
+				: bottom(members, s.orderProject);
 			const file = await templater.create_new_note_from_template(
 				template, app.vault.getAbstractFileByPath(choice.folder), name, false);
 			await app.fileManager.processFrontMatter(file, fm => {
@@ -381,7 +500,6 @@ module.exports = class NikTasks extends Plugin {
 				if (v.start) fm.start = v.start;
 				if (v.scheduled) fm.scheduled = v.scheduled;
 				if (v.due) fm.due = v.due;
-				fm[s.orderToday] = order;
 				fm[s.orderProject] = orderProject;
 				if (v.tags.size) fm.tags = [...v.tags];
 			});
