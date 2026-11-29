@@ -1,7 +1,7 @@
 // Formatting modelled on the C style (.clang-format, Google based): 4 spaces,
 // function braces on the next line, braces always, no short single-line bodies.
 {
-  "includes": ["src/**/*.ts", "scripts/**/*.mjs"],
+  "includes": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs"],
   "excludes": ["build", "node_modules"],
   "lineWidth": 120,
   "indentWidth": 4,

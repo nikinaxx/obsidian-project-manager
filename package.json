@@ -1,15 +1,16 @@
 {
 	"name": "obsidian-project-manager",
-	"version": "0.3.2",
+	"version": "0.3.3",
 	"description": "Obsidian plugin: projects and task notes for one person. Today list with order, project checklists, New task window, buttons in bases.",
 	"main": "build/main.js",
 	"private": true,
 	"license": "MIT",
 	"scripts": {
 		"dev": "node scripts/esbuild.config.mjs",
-		"build": "npm run typecheck && npm run lint && node scripts/esbuild.config.mjs production",
+		"build": "npm run typecheck && npm run lint && npm test && node scripts/esbuild.config.mjs production",
+		"test": "node scripts/test.mjs",
 		"typecheck": "tsc --noEmit",
-		"lint": "eslint src && dprint check",
+		"lint": "eslint src test && dprint check",
 		"format": "dprint fmt"
 	},
 	"devDependencies": {

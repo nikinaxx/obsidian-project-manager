@@ -4,6 +4,12 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-11-29
+
+### Added
+- Tests for the order and Today logic (`npm test`, Node's built-in test runner);
+  `npm run build` runs them.
+
 ## [0.3.2] - 2026-11-29
 
 ### Fixed
@@ -71,6 +77,7 @@ All notable changes to this plugin. The format follows
   *when* menu, handled in place instead of through Advanced URI.
 - `quick-add` code block: project dropdown and input for new tasks.
 
+[0.3.3]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.3.2...0.3.3
 [0.3.2]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.3.1...0.3.2
 [0.3.1]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.3.0...0.3.1
 [0.3.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.2.0...0.3.0

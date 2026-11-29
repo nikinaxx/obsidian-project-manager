@@ -8,7 +8,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig(
     { ignores: ["build/", "node_modules/"] },
     {
-        files: ["src/**/*.ts"],
+        files: ["src/**/*.ts", "test/**/*.ts"],
         extends: [tseslint.configs.recommended],
         plugins: { "@stylistic": stylistic },
         rules: {
@@ -28,8 +28,8 @@ export default defineConfig(
         },
     },
     {
-        // Shapes of other plugins' APIs: their names are theirs.
-        files: ["src/types.ts"],
+        // Shapes of other plugins' APIs and the fake Obsidian module: their names are theirs.
+        files: ["src/types.ts", "test/double/obsidian.ts"],
         rules: { "@typescript-eslint/naming-convention": "off" },
     },
 );

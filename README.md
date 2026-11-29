@@ -39,13 +39,21 @@ cp .envrc.example .envrc   # set OBSIDIAN_PLUGIN_DIR to your vault's plugin fold
 direnv allow               # loads Node from flake.nix and the variable
 npm install
 npm run dev                # rebuild on every change and copy into the vault
-npm run build              # type-check, lint and build once
+npm run build              # type-check, lint, test and build once
+npm test                   # run the tests (Node's built-in test runner)
 npm run format             # format the code (dprint)
 npm run lint               # check naming and formatting (ESLint, dprint)
 ```
 
 The build assembles the plugin in `build/` (`main.js`, `manifest.json`, `styles.css`)
 and copies it to `OBSIDIAN_PLUGIN_DIR` when that is set.
+
+### Tests
+
+The tests in `test/*.test.ts` run the real code from `src/` against a vault in memory.
+Test doubles (mocks, stubs, fakes) live in `test/double/`: `obsidian.ts` stands in for
+the `obsidian` package, `app.ts` is the fake vault. `npm test` bundles each test with
+esbuild into `build/test/` and runs it with `node --test`.
 
 Without Nix: use Node 24, and set `OBSIDIAN_PLUGIN_DIR` in your environment.
 
