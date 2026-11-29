@@ -3,8 +3,13 @@
 		"target": "ES2022",
 		"module": "ESNext",
 		"moduleResolution": "bundler",
-		"lib": ["DOM", "ES2022"],
-		"types": ["node"],
+		"lib": [
+			"DOM",
+			"ES2022"
+		],
+		"types": [
+			"node"
+		],
 		"strict": true,
 		"noImplicitReturns": true,
 		"noFallthroughCasesInSwitch": true,
@@ -12,7 +17,10 @@
 		"noUnusedParameters": true,
 		"isolatedModules": true,
 		"noEmit": true,
-		"skipLibCheck": true
+		"skipLibCheck": true,
+		"noImplicitOverride": true
 	},
-	"include": ["src/**/*.ts"]
+	"include": [
+		"src/**/*.ts"
+	]
 }

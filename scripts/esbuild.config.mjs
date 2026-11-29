@@ -11,47 +11,56 @@ import path from "node:path";
 import process from "node:process";
 
 const production = process.argv[2] === "production";
-const BUILD_DIR = "build";
-const pluginDir = process.env.OBSIDIAN_PLUGIN_DIR;
+const build_dir = "build";
+const plugin_dir = process.env.OBSIDIAN_PLUGIN_DIR;
 
 /** Files next to main.js that make up the plugin: [source, name in build/]. */
-const STATIC_FILES = [
-	["manifest.json", "manifest.json"],
-	["src/styles.css", "styles.css"],
+const static_files = [
+    ["manifest.json", "manifest.json"],
+    ["src/styles.css", "styles.css"],
 ];
-const PLUGIN_FILES = ["main.js", ...STATIC_FILES.map(([, name]) => name)];
+const plugin_files = ["main.js", ...static_files.map(([, name]) => name)];
 
-const assemblePlugin = {
-	name: "assemble-plugin",
-	setup(build) {
-		build.onEnd(async result => {
-			if (result.errors.length > 0) return;
-			for (const [source, name] of STATIC_FILES) await copyFile(source, path.join(BUILD_DIR, name));
-			if (!pluginDir) return;
-			await mkdir(pluginDir, { recursive: true });
-			for (const name of PLUGIN_FILES) await copyFile(path.join(BUILD_DIR, name), path.join(pluginDir, name));
-			console.log(`Copied ${PLUGIN_FILES.join(", ")} to ${pluginDir}`);
-		});
-	},
+const assemble_plugin = {
+    name: "assemble-plugin",
+    setup(build)
+    {
+        build.onEnd(async (result) => {
+            if (result.errors.length > 0) {
+                return;
+            }
+            for (const [source, name] of static_files) {
+                await copyFile(source, path.join(build_dir, name));
+            }
+            if (!plugin_dir) {
+                return;
+            }
+            await mkdir(plugin_dir, { recursive: true });
+            for (const name of plugin_files) {
+                await copyFile(path.join(build_dir, name), path.join(plugin_dir, name));
+            }
+            console.log(`Copied ${plugin_files.join(", ")} to ${plugin_dir}`);
+        });
+    },
 };
 
 const context = await esbuild.context({
-	entryPoints: ["src/main.ts"],
-	bundle: true,
-	external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtinModules],
-	format: "cjs",
-	target: "es2022",
-	platform: "browser",
-	outfile: path.join(BUILD_DIR, "main.js"),
-	sourcemap: production ? false : "inline",
-	treeShaking: true,
-	logLevel: "info",
-	plugins: [assemblePlugin],
+    entryPoints: ["src/main.ts"],
+    bundle: true,
+    external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtinModules],
+    format: "cjs",
+    target: "es2022",
+    platform: "browser",
+    outfile: path.join(build_dir, "main.js"),
+    sourcemap: production ? false : "inline",
+    treeShaking: true,
+    logLevel: "info",
+    plugins: [assemble_plugin],
 });
 
 if (production) {
-	await context.rebuild();
-	await context.dispose();
+    await context.rebuild();
+    await context.dispose();
 } else {
-	await context.watch();
+    await context.watch();
 }

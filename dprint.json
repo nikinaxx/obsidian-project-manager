@@ -1,0 +1,41 @@
+// Formatting modelled on the C style (.clang-format, Google based): 4 spaces,
+// function braces on the next line, braces always, no short single-line bodies.
+{
+  "includes": ["src/**/*.ts", "scripts/**/*.mjs"],
+  "excludes": ["build", "node_modules"],
+  "lineWidth": 120,
+  "indentWidth": 4,
+  "useTabs": false,
+  "typescript": {
+    "quoteStyle": "alwaysDouble",
+    "semicolons": "always",
+    "trailingCommas": "onlyMultiLine",
+    "preferHanging": false,
+    "preferSingleLine": false,
+    "operatorPosition": "maintain",
+    "memberExpression.linePerExpression": false,
+    "commentLine.forceSpaceAfterSlashes": true,
+
+    "bracePosition": "sameLine",
+    "functionDeclaration.bracePosition": "nextLine",
+    "functionExpression.bracePosition": "nextLine",
+    "method.bracePosition": "nextLine",
+    "constructor.bracePosition": "nextLine",
+    "getAccessor.bracePosition": "nextLine",
+    "setAccessor.bracePosition": "nextLine",
+    "arrowFunction.bracePosition": "sameLine",
+    "nextControlFlowPosition": "sameLine",
+
+    "useBraces": "always",
+    "singleBodyPosition": "nextLine",
+    "arrowFunction.useParentheses": "force",
+
+    "module.sortImportDeclarations": "maintain",
+    "module.sortExportDeclarations": "maintain",
+    "importDeclaration.sortNamedImports": "maintain",
+    "exportDeclaration.sortNamedExports": "maintain"
+  },
+  "plugins": [
+    "npm:@dprint/typescript@0.101.0"
+  ]
+}
