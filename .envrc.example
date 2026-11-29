@@ -1,0 +1,8 @@
+# Copy to .envrc (not committed) and run `direnv allow`.
+
+# Node and npm from flake.nix
+use flake
+
+# The build copies main.js, manifest.json and styles.css into this folder.
+# Leave it out to only build into the repo.
+export OBSIDIAN_PLUGIN_DIR=/path/to/vault/.obsidian/plugins/project-manager

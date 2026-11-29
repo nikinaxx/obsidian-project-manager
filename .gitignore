@@ -1,1 +1,10 @@
+# Dependencies
+node_modules/
+
+# Build output (built by npm run build / npm run dev)
+main.js
+
+# Local settings (direnv: copy .envrc.example to .envrc)
+.envrc
+.direnv/
 data.json

@@ -1,21 +1,21 @@
 /* New task window: lines only between groups, tighter rows.
    Groups: Task/Project/When | Start/Scheduled/Due | Tags/Person | buttons
    Selectors are this specific so they win over Obsidian's own setting-item rules. */
-.modal.nik-tasks-new-task .modal-content .setting-item:not(.nik-tasks-group) {
+.modal.project-manager-new-task .modal-content .setting-item:not(.project-manager-group) {
 	border-top: none;
 	padding: 6px 0;
 }
-.modal.nik-tasks-new-task .modal-content .setting-item.nik-tasks-group {
+.modal.project-manager-new-task .modal-content .setting-item.project-manager-group {
 	border-top: 1px solid var(--background-modifier-border);
 	margin-top: 6px;
 	padding-top: 12px;
 	padding-bottom: 6px;
 }
 /* Label column: left half, controls in the right half */
-.modal.nik-tasks-new-task .modal-content .setting-item-info {
+.modal.project-manager-new-task .modal-content .setting-item-info {
 	flex: 0 0 35%;
 }
 /* Controls aligned left (except the buttons row, the last row, which stays right) */
-.modal.nik-tasks-new-task .modal-content .setting-item:not(:last-child) .setting-item-control {
+.modal.project-manager-new-task .modal-content .setting-item:not(:last-child) .setting-item-control {
 	justify-content: flex-start;
 }

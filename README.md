@@ -1,0 +1,51 @@
+# Project Manager
+
+An Obsidian plugin for managing projects and tasks as one person: one note per task,
+a Today list with its own order, project checklists, and buttons inside Bases tables.
+
+It covers the parts of a task system that Obsidian and Bases can't do on their own.
+Views, filters and notes stay in your vault as ordinary Bases and Markdown.
+
+## Features
+
+- **New task window** (command *New task*): name, project, when, start, scheduled,
+  due, tags and person. Project and when are remembered. Enter creates the task,
+  Ctrl/Cmd+Enter creates and opens it.
+- **Today order** (`order-today`): only tasks in Today have a number. A task that
+  comes into Today goes right after the last task done today; a task that leaves gets
+  its number cleared. Tasks done today keep their place.
+- **Project order** (`order-project`): a checklist of the whole project, done tasks
+  included. New tasks for today go right after the last done one, others to the bottom.
+- **Start of day**: open tasks whose scheduled or due date arrived are moved to today.
+- **Completion**: ticking `done` sets `completed`; recurring tasks (a 🔁 line from the
+  Tasks plugin) complete that line instead and keep the note open.
+- **Buttons in Bases**: ↑/↓ to reorder (rows keep their numbers), a `when` menu, and
+  links that set a property. They are formula links that the plugin handles in place.
+- **Settings**: template path, folders, categories, tags, when values and the names of
+  the order properties.
+
+## Requirements
+
+- Obsidian 1.9 or newer (Bases)
+- [Templater](https://github.com/SilentVoid13/Templater) for creating task notes from a template
+- [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) for recurring tasks (optional)
+
+## Development
+
+Node comes from the Nix flake, loaded by [direnv](https://direnv.net):
+
+```bash
+cp .envrc.example .envrc   # set OBSIDIAN_PLUGIN_DIR to your vault's plugin folder
+direnv allow               # loads Node from flake.nix and the variable
+npm install
+npm run dev                # rebuild on every change and copy into the vault
+npm run build              # type-check and build once
+```
+
+Without Nix: use Node 20.12 or newer, and set `OBSIDIAN_PLUGIN_DIR` in your environment.
+
+After a build, disable and enable the plugin in Obsidian to load the new version.
+
+## License
+
+[MIT](LICENSE)

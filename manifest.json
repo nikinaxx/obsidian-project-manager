@@ -1,9 +1,9 @@
 {
-	"id": "nik-tasks",
-	"name": "Nik Tasks",
-	"version": "0.2.0",
+	"id": "project-manager",
+	"name": "Project Manager",
+	"version": "0.3.0",
 	"minAppVersion": "1.9.0",
-	"description": "Task notes: completed dates, recurring tasks, buttons in bases, New task window, settings.",
-	"author": "Nik",
+	"description": "Projects and task notes for one person: a Today list with its own order, project checklists, a New task window and buttons in Bases.",
+	"author": "Nik Vozelj",
 	"isDesktopOnly": false
 }

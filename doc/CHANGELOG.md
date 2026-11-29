@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to this plugin. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [0.3.0] - 2026-11-29
+
+### Changed
+- Renamed from *Nik Tasks* (`nik-tasks`) to *Project Manager* (`project-manager`).
+  The plugin folder, the command (*Project Manager: New task*), CSS classes and
+  local storage keys changed with it; the New task window forgets the last project
+  and *when* once.
+- Rewritten in TypeScript and split into modules under `src/`, built with esbuild.
+- **Today order** (`order-today`): only tasks in Today have a number. A task that
+  comes into Today (new task, *when* menu, date) goes right after the last task done
+  today; a task that leaves gets its number cleared; done tasks keep their place
+  for the day.
+- **Project order** (`order-project`) is a checklist of the whole project: done
+  tasks keep their number. New tasks for today go right after the last done one,
+  others to the bottom. A task moved to another project goes to its bottom.
+- ↑/↓ swap rows and keep the numbers the visible rows had, so rows hidden by a
+  view's filters are never renumbered.
+- Ticking a recurring task sends the note back to *later*.
+
+### Added
+- **Start of day**: on startup and when the date changes, open tasks whose
+  scheduled or due date arrived since the last run are moved to today, and the
+  Today order is brought in line.
+- New task window: lines only between groups, labels and fields in two columns.
+- Development setup: Nix flake with Node, direnv, `npm run dev` / `npm run build`
+  copying the built plugin into the vault.
+- README and MIT license.
+
+## [0.2.0] - 2026-11-29
+
+### Added
+- **New task** command and window: name, project, when, start, scheduled, due,
+  tags and person. Project and *when* are remembered. Two buttons: create, and
+  create and open.
+- Settings tab: template path, folders, categories, tags, *when* values and the
+  names of the order properties.
+- Project order (`order-project`) with its own ↑/↓ in project views.
+
+### Changed
+- `order` renamed to `order-today`.
+
+### Removed
+- The `quick-add` code block (replaced by the New task window).
+
+## [0.1.0] - 2026-11-29
+
+### Added
+- Ticking `done` sets `completed`; unticking clears it.
+- Recurring tasks: ticking a note with an open 🔁 line completes that line via the
+  Tasks plugin and keeps the note open; its dates follow the open line.
+- Buttons in Bases: links that set a property (→ later), ↑/↓ to reorder, and a
+  *when* menu, handled in place instead of through Advanced URI.
+- `quick-add` code block: project dropdown and input for new tasks.
+
+[0.3.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/nikinaxx/obsidian-project-manager/releases/tag/v0.1.0
