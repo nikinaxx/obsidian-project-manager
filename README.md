@@ -39,13 +39,27 @@ cp .envrc.example .envrc   # set OBSIDIAN_PLUGIN_DIR to your vault's plugin fold
 direnv allow               # loads Node from flake.nix and the variable
 npm install
 npm run dev                # rebuild on every change and copy into the vault
-npm run build              # type-check and build once
+npm run build              # type-check, lint and build once
+npm run format             # format the code (dprint)
+npm run lint               # check naming and formatting (ESLint, dprint)
 ```
 
 The build assembles the plugin in `build/` (`main.js`, `manifest.json`, `styles.css`)
 and copies it to `OBSIDIAN_PLUGIN_DIR` when that is set.
 
-Without Nix: use Node 20.12 or newer, and set `OBSIDIAN_PLUGIN_DIR` in your environment.
+Without Nix: use Node 24, and set `OBSIDIAN_PLUGIN_DIR` in your environment.
+
+### Code style
+
+Modelled on a C style (clang-format and clang-tidy, Google based):
+
+- **Formatting** (`dprint.json`): 4 spaces, the opening brace of functions and methods on
+  the next line, of `if`, loops and classes on the same line, braces always, no single-line
+  bodies, line width 120, imports not sorted.
+- **Naming** (`eslint.config.mjs`): `snake_case` for variables, functions, methods,
+  properties and constants; `PascalCase` for classes, interfaces and types; `UPPER_CASE` for
+  enum members. Names Obsidian decides (overridden methods marked `override`, its API,
+  object keys passed to it) keep their own case.
 
 After a build, disable and enable the plugin in Obsidian to load the new version.
 

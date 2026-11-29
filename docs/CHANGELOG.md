@@ -4,6 +4,13 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-11-29
+
+### Changed
+- Code style: dprint formatting and ESLint naming (`snake_case`); `npm run format`, `npm run lint`.
+- Settings keys in `snake_case`; settings from earlier versions reset to defaults.
+- TypeScript 6.0 (typescript-eslint does not support 7 yet).
+
 ## [0.3.0] - 2026-11-29
 
 ### Changed
@@ -58,6 +65,7 @@ All notable changes to this plugin. The format follows
   *when* menu, handled in place instead of through Advanced URI.
 - `quick-add` code block: project dropdown and input for new tasks.
 
-[0.3.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/nikinaxx/obsidian-project-manager/releases/tag/v0.1.0
+[0.3.1]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.3.0...0.3.1
+[0.3.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.2.0...0.3.0
+[0.2.0]: https://github.com/nikinaxx/obsidian-project-manager/compare/0.1.0...0.2.0
+[0.1.0]: https://github.com/nikinaxx/obsidian-project-manager/releases/tag/0.1.0
