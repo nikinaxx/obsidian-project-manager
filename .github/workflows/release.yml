@@ -1,0 +1,64 @@
+# Builds the plugin and creates a draft GitHub release when a version tag is pushed.
+# The tag must be the plain version from manifest.json (e.g. 0.3.0, no "v"), as
+# Obsidian and BRAT expect. Release notes come from that version's section in
+# docs/CHANGELOG.md. Review the draft on GitHub, then publish it.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check that the tag matches the versions
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          manifest=$(node -p "require('./manifest.json').version")
+          package=$(node -p "require('./package.json').version")
+          in_versions=$(node -p "Object.hasOwn(require('./versions.json'), '${tag}')")
+          if [ "$manifest" != "$tag" ] || [ "$package" != "$tag" ] || [ "$in_versions" != "true" ]; then
+            echo "::error::Tag $tag does not match manifest.json ($manifest), package.json ($package) or versions.json"
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Release notes from the changelog
+        run: |
+          awk -v version="${GITHUB_REF_NAME}" '
+            $0 ~ "^## \\[" version "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found && /^\[[0-9.]+\]: / { exit }
+            found { print }
+          ' docs/CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::No section for ${GITHUB_REF_NAME} in docs/CHANGELOG.md"
+            exit 1
+          fi
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --draft \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
+            build/main.js build/manifest.json build/styles.css
