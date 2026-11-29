@@ -95,14 +95,14 @@ export class OrderKeeper {
     /**
      * Swaps rows i and j of a table. The rows keep the numbers they had, so rows hidden
      * by the view's filters are never touched. Rows without a number (or with duplicates)
-     * get new numbers after the highest one anywhere.
+     * get new numbers after the highest one in their list (see list_members).
      */
     async swap(rows: TFile[], i: number, j: number, key: string): Promise<void>
     {
         const numbers = [...new Set(rows.map((f) => this.notes.frontmatter(f)?.[key]).filter(is_number))].sort((a, b) =>
             a - b
         );
-        let next = this.bottom(this.notes.all(), key);
+        let next = this.bottom(this.list_members(rows, key), key);
         while (numbers.length < rows.length) {
             numbers.push(next++);
         }
@@ -131,6 +131,19 @@ export class OrderKeeper {
         const key = this.settings.order_project;
         const members = this.notes.in_folder(file.parent.path).filter((f) => f !== file);
         await this.notes.set(file, key, this.bottom(members, key));
+    }
+
+    /**
+     * The tasks that share one order with the rows, hidden ones included: Today for the
+     * Today order, otherwise the project folders of the rows. Lists never affect each other.
+     */
+    private list_members(rows: TFile[], key: string): TFile[]
+    {
+        if (key === this.settings.order_today) {
+            return [...new Set([...rows, ...this.notes.in_today()])];
+        }
+        const folders = new Set(rows.map((f) => f.parent?.path).filter((p) => p !== undefined));
+        return [...new Set([...rows, ...[...folders].flatMap((folder) => this.notes.in_folder(folder))])];
     }
 
     private has_order_today(file: TFile): boolean
