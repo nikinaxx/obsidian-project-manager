@@ -1,7 +1,7 @@
 {
 	"id": "nik-tasks",
 	"name": "Nik Tasks",
-	"version": "1.0.0",
+	"version": "0.2.0",
 	"minAppVersion": "1.9.0",
 	"description": "Task notes: completed dates, recurring tasks, buttons in bases, quick add.",
 	"author": "Nik",

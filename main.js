@@ -4,21 +4,36 @@
 //         * ticking "done" completes that line via the Tasks plugin instead,
 //           and the note itself stays open (done: false)
 //         * "scheduled"/"due"/"start" are kept in sync with the open line's ⏳ / 📅 / 🛫
-//  4.   buttons in bases: → sets a property, ↑/↓ reorder (order 1…N)
-//  5.   quick add: a ```quick-add``` block shows project dropdown + input
+//  4.   buttons in bases: → sets a property, ↑/↓ reorder (order-today / order-project 1…N), when menu
+//  5.   command "New task": window with name, project, when, dates, tags, person
+//  6.   settings tab: paths, categories, lists and property names (saved in data.json)
 //
 // Everything is registered through the plugin, so disabling it removes it all.
 // To apply a change to this file: disable and enable the plugin.
+// Settings apply immediately (they are read each time they are used).
 
-const { Plugin, Notice, Menu } = require("obsidian");
+const { Plugin, PluginSettingTab, Notice, Menu, Modal, Setting } = require("obsidian");
 
-const TASK_TEMPLATE = "_Meta/Templates/Insert/Task.md";
-const LAST_PROJECT = "quick-add-last-project";
-
-// Menus for property columns in bases (&menu=<key>): allowed values per property
-const MENUS = {
-	when: ["today", "this-week", "later"],
+// Defaults for the settings tab. Changing the order property names here or in the
+// settings does NOT change the bases: Tasks today.base / Project tasks.base must match.
+const DEFAULTS = {
+	taskTemplate: "_Meta/Templates/Insert/Task.md",
+	projectsFolder: "Projects",
+	projectCategory: "[[Projects]]",
+	activeStatuses: ["on", "ongoing"],
+	tasksSubfolder: "Tasks",
+	peopleCategory: "[[People]]",
+	tags: ["quick", "discuss", "waiting", "assigned"],
+	whenValues: ["today", "this-week", "later"],
+	defaultWhen: "later",
+	orderToday: "order-today",
+	orderProject: "order-project",
 };
+
+// Kept in code on purpose (the bases and the recurring logic depend on them)
+const LINK_PREFIX = "obsidian://adv-uri?";
+const LAST_PROJECT = "quick-add-last-project";   // local storage: last chosen project
+const LAST_WHEN = "new-task-last-when";          // local storage: last chosen when
 
 const today = () => window.moment().format("YYYY-MM-DD");
 const isTask = fm => fm?.type === "task";
@@ -36,10 +51,134 @@ const findRecurringLine = (content, cache) => {
 const dateAfter = (text, emoji) =>
 	text.match(new RegExp(`${emoji}\\s*(\\d{4}-\\d{2}-\\d{2})`))?.[1] ?? null;
 const asDate = v => (v ? String(v).slice(0, 10) : null);
+const hasCategory = (fm, category) =>
+	[].concat(fm?.category ?? []).some(c => String(c).includes(category));
+
+// New task window. Calls create(values, open) on Create / Create & open.
+class NewTaskModal extends Modal {
+	constructor(app, settings, projects, people, create) {
+		super(app);
+		this.settings = settings;
+		this.projects = projects;
+		this.people = people;
+		this.create = create;
+	}
+
+	onOpen() {
+		const { contentEl, projects, settings: s } = this;
+		this.setTitle("New task");
+		const lastProject = projects.findIndex(p => p.folder === this.app.loadLocalStorage(LAST_PROJECT));
+		const lastWhen = this.app.loadLocalStorage(LAST_WHEN);
+		const v = {
+			name: "",
+			project: Math.max(0, lastProject),
+			when: s.whenValues.includes(lastWhen) ? lastWhen : s.defaultWhen,
+			start: "", scheduled: "", due: "",
+			tags: new Set(),
+			person: "",
+		};
+
+		new Setting(contentEl).setName("Task").addText(t => {
+			t.onChange(x => { v.name = x; });
+			t.inputEl.style.width = "100%";
+			setTimeout(() => t.inputEl.focus(), 0);
+		});
+		new Setting(contentEl).setName("Project").addDropdown(d => {
+			projects.forEach((p, i) => d.addOption(String(i), p.label));
+			d.setValue(String(v.project)).onChange(x => { v.project = Number(x); });
+		});
+		new Setting(contentEl).setName("When").addDropdown(d => {
+			s.whenValues.forEach(w => d.addOption(w, w));
+			d.setValue(v.when).onChange(x => { v.when = x; });
+		});
+		for (const key of ["start", "scheduled", "due"]) {
+			new Setting(contentEl).setName(key[0].toUpperCase() + key.slice(1)).addText(t => {
+				t.inputEl.type = "date";
+				t.onChange(x => { v[key] = x; });
+			});
+		}
+		const tagRow = new Setting(contentEl).setName("Tags");
+		for (const tag of s.tags) {
+			const b = tagRow.controlEl.createEl("button", { text: tag });
+			b.onclick = () => {
+				v.tags.has(tag) ? v.tags.delete(tag) : v.tags.add(tag);
+				b.toggleClass("mod-cta", v.tags.has(tag));
+			};
+		}
+		new Setting(contentEl).setName("Person").addDropdown(d => {
+			d.addOption("", "–");
+			this.people.forEach(p => d.addOption(p, p));
+			d.onChange(x => { v.person = x; });
+		});
+
+		const submit = async open => {
+			if (this.busy) return;
+			this.busy = true;
+			const ok = await this.create(v, open);   // false = error, the window stays open
+			this.busy = false;
+			if (ok) this.close();
+		};
+		new Setting(contentEl)
+			.addButton(b => b.setButtonText("Create").onClick(() => submit(false)))
+			.addButton(b => b.setButtonText("Create & open").setCta().onClick(() => submit(true)));
+		this.scope.register([], "Enter", () => { submit(false); return false; });
+		this.scope.register(["Mod"], "Enter", () => { submit(true); return false; });
+	}
+
+	onClose() { this.contentEl.empty(); }
+}
+
+// 6. Settings tab. Empty fields fall back to the default.
+class NikTasksSettingTab extends PluginSettingTab {
+	constructor(app, plugin) {
+		super(app, plugin);
+		this.plugin = plugin;
+	}
+
+	display() {
+		const { containerEl } = this;
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveData(s);
+		containerEl.empty();
+
+		const text = (key, name, desc) => new Setting(containerEl).setName(name).setDesc(desc)
+			.addText(t => t.setPlaceholder(DEFAULTS[key]).setValue(s[key]).onChange(async x => {
+				s[key] = x.trim() || DEFAULTS[key];
+				await save();
+			}));
+		const list = (key, name, desc) => new Setting(containerEl).setName(name).setDesc(desc)
+			.addText(t => t.setPlaceholder(DEFAULTS[key].join(", ")).setValue(s[key].join(", ")).onChange(async x => {
+				const values = x.split(",").map(y => y.trim()).filter(Boolean);
+				s[key] = values.length ? values : [...DEFAULTS[key]];
+				await save();
+			}));
+
+		new Setting(containerEl).setName("New task").setHeading();
+		text("taskTemplate", "Task template", "Path of the template new task notes are created from (via Templater).");
+		list("tags", "Tags", "Tag buttons in the New task window, comma-separated.");
+		list("whenValues", "When values", "Values in the New task window and the when menu in bases, comma-separated.");
+		text("defaultWhen", "Default when", "Used until a value has been chosen once.");
+
+		new Setting(containerEl).setName("Projects and people").setHeading();
+		text("projectsFolder", "Projects folder", "Top folder; the next folder level is the workspace (Private, Strips…).");
+		text("projectCategory", "Project category", "A note is a project if its category contains this.");
+		list("activeStatuses", "Active statuses", "Projects with these statuses appear in the New task window, comma-separated.");
+		text("tasksSubfolder", "Tasks subfolder", "Task notes go into this folder next to the project note.");
+		text("peopleCategory", "People category", "A note is a person if its category contains this.");
+
+		new Setting(containerEl).setName("Order properties").setHeading();
+		new Setting(containerEl).setDesc("If you rename these, change the bases too (Tasks today.base, Project tasks.base) and rename the property in the task notes.");
+		text("orderToday", "Today order", "Written by ↑/↓ in Today and set for new tasks.");
+		text("orderProject", "Project order", "Written by ↑/↓ in project views and set for new tasks.");
+	}
+}
 
 module.exports = class NikTasks extends Plugin {
-	onload() {
+	async onload() {
 		const app = this.app;
+		this.settings = Object.assign(structuredClone(DEFAULTS), await this.loadData());
+		const s = this.settings;          // edited in place by the settings tab
+		this.addSettingTab(new NikTasksSettingTab(app, this));
 		const lastDone = new Map();       // path -> last seen "done" value (in memory only)
 
 		// 1. Snapshot: remember the current done state of every task note
@@ -122,9 +261,10 @@ module.exports = class NikTasks extends Plugin {
 		//      &move=up | &move=down [&key=<property>]
 		//                                       -> swap with the row above/below in that
 		//                                          table, then renumber that property
-		//                                          (default: order) 1…N
-		//      &menu=when                       -> menu with the allowed values (MENUS)
+		//                                          (default: the Today order setting) 1…N
+		//      &menu=when                       -> menu with the when values (settings)
 		//    Handled here directly (instant). Other links are left alone.
+		const menus = () => ({ when: s.whenValues });
 		const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
 		const pathOf = a => new URLSearchParams(a.getAttribute("href").split("?")[1]).get("filepath");
 
@@ -143,10 +283,10 @@ module.exports = class NikTasks extends Plugin {
 		};
 
 		// Menu with the allowed values; the current one is ticked
-		const showMenu = (e, file, key) => {
+		const showMenu = (e, file, key, values) => {
 			const current = app.metadataCache.getFileCache(file)?.frontmatter?.[key];
 			const menu = new Menu();
-			for (const value of MENUS[key]) {
+			for (const value of values) {
 				menu.addItem(item => item
 					.setTitle(value)
 					.setChecked(value === current)
@@ -158,40 +298,39 @@ module.exports = class NikTasks extends Plugin {
 		this.registerDomEvent(window, "click", async e => {
 			const a = e.target.closest?.("a");
 			const href = a?.getAttribute("href") ?? "";
-			if (!href.startsWith("obsidian://adv-uri?")) return;
+			if (!href.startsWith(LINK_PREFIX)) return;
 			const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
 			const file = app.vault.getAbstractFileByPath(params.get("filepath") ?? "");
 			if (!file) return;                                   // unknown file: let Advanced URI try
 			const key = params.get("frontmatterkey");
 			const move = params.get("move");
 			const menu = params.get("menu");
+			const menuValues = Object.hasOwn(menus(), menu ?? "") ? menus()[menu] : null;
 			if (key && params.has("data")) {
 				stop(e);
 				await app.fileManager.processFrontMatter(file, fm => { fm[key] = params.get("data"); });
 			} else if (move === "up" || move === "down") {
 				stop(e);
-				await moveRow(a, file, move === "up" ? -1 : 1, params.get("key") ?? "order");
-			} else if (Object.hasOwn(MENUS, menu ?? "")) {
+				await moveRow(a, file, move === "up" ? -1 : 1, params.get("key") ?? s.orderToday);
+			} else if (menuValues) {
 				stop(e);
-				showMenu(e, file, menu);
+				showMenu(e, file, menu, menuValues);
 			}
 		}, { capture: true });
 
-		// 5. Quick add: a ```quick-add``` block in a note shows a project dropdown
-		//    (remembers the last choice) and an input. Enter creates a task note from
-		//    the Task template with when: today and order = highest open order + 1.
+		// 5. New task: command "New task" opens the window (hotkey in Obsidian settings).
+		//    Project and when are remembered; both order properties go to the bottom.
 		const activeProjects = () => app.vault.getMarkdownFiles()
-			.filter(f => f.path.startsWith("Projects/"))
+			.filter(f => f.path.startsWith(s.projectsFolder + "/"))
 			.filter(f => {
 				const fm = app.metadataCache.getFileCache(f)?.frontmatter;
 				if (!fm) return false;
-				const isProject = [].concat(fm.category ?? []).some(c => String(c).includes("[[Projects]]"));
 				const status = fm.status === true ? "on" : String(fm.status ?? "").toLowerCase();
-				return isProject && ["on", "ongoing"].includes(status);
+				return hasCategory(fm, s.projectCategory) && s.activeStatuses.includes(status);
 			})
 			.map(f => ({
-				label: `${f.path.split("/")[1]} › ${f.parent.name}`,
-				folder: `${f.parent.path}/Tasks`,
+				label: `${f.path.slice(s.projectsFolder.length + 1).split("/")[0]} › ${f.parent.name}`,
+				folder: `${f.parent.path}/${s.tasksSubfolder}`,
 				project: `[[${f.basename}]]`,
 			}))
 			.sort((a, b) => a.label.localeCompare(b.label));
@@ -199,54 +338,69 @@ module.exports = class NikTasks extends Plugin {
 		const nextOrder = () => 1 + Math.max(0, ...app.vault.getMarkdownFiles()
 			.map(f => app.metadataCache.getFileCache(f)?.frontmatter)
 			.filter(fm => isTask(fm) && (fm.done !== true || asDate(fm.completed) === today()))
-			.map(fm => Number(fm.order) || 0));
+			.map(fm => Number(fm[s.orderToday]) || 0));
 
-		const createTodayTask = async (rawName, choice) => {
-			const name = rawName.replace(/[\\/:*?"<>|#^\[\]]/g, "").replace(/\s+/g, " ").trim();
-			if (!name) return false;
+		const nextOrderProject = folder => 1 + Math.max(0, ...app.vault.getMarkdownFiles()
+			.filter(f => f.path.startsWith(folder + "/"))
+			.map(f => Number(app.metadataCache.getFileCache(f)?.frontmatter?.[s.orderProject]) || 0));
+
+		const people = () => app.vault.getMarkdownFiles()
+			.filter(f => !f.path.startsWith("_Meta/"))       // skip the Person template
+			.filter(f => hasCategory(app.metadataCache.getFileCache(f)?.frontmatter, s.peopleCategory))
+			.map(f => f.basename)
+			.sort((a, b) => a.localeCompare(b));
+
+		let projects = [];
+		const createTask = async (v, open) => {
+			const name = v.name.replace(/[\\/:*?"<>|#^\[\]]/g, "").replace(/\s+/g, " ").trim();
+			if (!name) { new Notice("New task: name is empty"); return false; }
 			if (name.toLowerCase() === "task") { new Notice('A task can\'t be named "Task"'); return false; }
-			if (!app.vault.getAbstractFileByPath(choice.folder)) await app.vault.createFolder(choice.folder);
+			const choice = projects[v.project];
+			if (!choice) { new Notice("New task: no project selected"); return false; }
 			if (app.vault.getAbstractFileByPath(`${choice.folder}/${name}.md`)) {
 				new Notice(`Task already exists: ${choice.folder}/${name}`);
 				return false;
 			}
 			const templater = app.plugins.plugins["templater-obsidian"]?.templater;
-			const template = app.vault.getAbstractFileByPath(TASK_TEMPLATE);
-			if (!templater || !template) { new Notice("Quick add: Templater or Task template not found"); return false; }
+			const template = app.vault.getAbstractFileByPath(s.taskTemplate);
+			if (!templater || !template) { new Notice("New task: Templater or Task template not found"); return false; }
+
+			app.saveLocalStorage(LAST_PROJECT, choice.folder);
+			app.saveLocalStorage(LAST_WHEN, v.when);
+			if (!app.vault.getAbstractFileByPath(choice.folder)) await app.vault.createFolder(choice.folder);
 			const order = nextOrder();
+			const orderProject = nextOrderProject(choice.folder);
 			const file = await templater.create_new_note_from_template(
 				template, app.vault.getAbstractFileByPath(choice.folder), name, false);
 			await app.fileManager.processFrontMatter(file, fm => {
 				fm.project = choice.project;
-				fm.when = "today";
-				fm.order = order;
+				fm.when = v.when;
+				if (v.start) fm.start = v.start;
+				if (v.scheduled) fm.scheduled = v.scheduled;
+				if (v.due) fm.due = v.due;
+				fm[s.orderToday] = order;
+				fm[s.orderProject] = orderProject;
+				if (v.tags.size) fm.tags = [...v.tags];
 			});
+			if (v.person) await app.vault.process(file, c => c.replace(/\s*$/, `\n[[${v.person}]]\n`));
+
+			if (open) {
+				await app.workspace.getLeaf(false).openFile(file);
+			} else {
+				const notice = new Notice(`Created task: ${name} → ${choice.folder} (click to open)`, 6000);
+				notice.noticeEl.style.cursor = "pointer";
+				notice.noticeEl.addEventListener("click", () => app.workspace.getLeaf(false).openFile(file));
+			}
 			return true;
 		};
 
-		this.registerMarkdownCodeBlockProcessor("quick-add", (source, el) => {
-			const projects = activeProjects();
-			const row = el.createDiv();
-			row.style.cssText = "display:flex;gap:.5em;";
-
-			const select = row.createEl("select", { cls: "dropdown" });
-			projects.forEach((p, i) => select.createEl("option", { text: p.label, value: String(i) }));
-			const last = projects.findIndex(p => p.folder === app.loadLocalStorage(LAST_PROJECT));
-			if (last >= 0) select.value = String(last);
-			select.onchange = () => app.saveLocalStorage(LAST_PROJECT, projects[Number(select.value)].folder);
-
-			const input = row.createEl("input", { type: "text", placeholder: "New task for today… ⏎" });
-			input.style.flex = "1";
-			input.onkeydown = async e => {
-				if (e.key !== "Enter" || e.isComposing) return;
-				e.preventDefault();
-				const choice = projects[Number(select.value)];
-				if (!choice) { new Notice("Quick add: no project selected"); return; }
-				app.saveLocalStorage(LAST_PROJECT, choice.folder);
-				const text = input.value;
-				input.value = "";                            // clear at once, ready for the next one
-				if (!(await createTodayTask(text, choice))) input.value = text;   // give the text back on error
-			};
+		this.addCommand({
+			id: "new-task",
+			name: "New task",
+			callback: () => {
+				projects = activeProjects();
+				new NewTaskModal(app, s, projects, people(), createTask).open();
+			},
 		});
 	}
 };
