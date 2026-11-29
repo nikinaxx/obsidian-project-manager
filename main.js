@@ -67,6 +67,7 @@ class NewTaskModal extends Modal {
 	onOpen() {
 		const { contentEl, projects, settings: s } = this;
 		this.setTitle("New task");
+		this.modalEl.addClass("nik-tasks-new-task");     // styles.css: lines only between groups
 		const lastProject = projects.findIndex(p => p.folder === this.app.loadLocalStorage(LAST_PROJECT));
 		const lastWhen = this.app.loadLocalStorage(LAST_WHEN);
 		const v = {
@@ -92,12 +93,13 @@ class NewTaskModal extends Modal {
 			d.setValue(v.when).onChange(x => { v.when = x; });
 		});
 		for (const key of ["start", "scheduled", "due"]) {
-			new Setting(contentEl).setName(key[0].toUpperCase() + key.slice(1)).addText(t => {
+			const row = new Setting(contentEl).setName(key[0].toUpperCase() + key.slice(1)).addText(t => {
 				t.inputEl.type = "date";
 				t.onChange(x => { v[key] = x; });
 			});
+			if (key === "start") row.setClass("nik-tasks-group");
 		}
-		const tagRow = new Setting(contentEl).setName("Tags");
+		const tagRow = new Setting(contentEl).setName("Tags").setClass("nik-tasks-group");
 		for (const tag of s.tags) {
 			const b = tagRow.controlEl.createEl("button", { text: tag });
 			b.onclick = () => {
@@ -119,6 +121,7 @@ class NewTaskModal extends Modal {
 			if (ok) this.close();
 		};
 		new Setting(contentEl)
+			.setClass("nik-tasks-group")
 			.addButton(b => b.setButtonText("Create").onClick(() => submit(false)))
 			.addButton(b => b.setButtonText("Create & open").setCta().onClick(() => submit(true)));
 		this.scope.register([], "Enter", () => { submit(false); return false; });

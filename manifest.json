@@ -3,7 +3,7 @@
 	"name": "Nik Tasks",
 	"version": "0.2.0",
 	"minAppVersion": "1.9.0",
-	"description": "Task notes: completed dates, recurring tasks, buttons in bases, quick add.",
+	"description": "Task notes: completed dates, recurring tasks, buttons in bases, New task window, settings.",
 	"author": "Nik",
 	"isDesktopOnly": false
 }
