@@ -42,6 +42,9 @@ npm run dev                # rebuild on every change and copy into the vault
 npm run build              # type-check and build once
 ```
 
+The build assembles the plugin in `build/` (`main.js`, `manifest.json`, `styles.css`)
+and copies it to `OBSIDIAN_PLUGIN_DIR` when that is set.
+
 Without Nix: use Node 20.12 or newer, and set `OBSIDIAN_PLUGIN_DIR` in your environment.
 
 After a build, disable and enable the plugin in Obsidian to load the new version.

@@ -2,12 +2,12 @@
 	"name": "obsidian-project-manager",
 	"version": "0.3.0",
 	"description": "Obsidian plugin: projects and task notes for one person. Today list with order, project checklists, New task window, buttons in bases.",
-	"main": "main.js",
+	"main": "build/main.js",
 	"private": true,
 	"license": "MIT",
 	"scripts": {
-		"dev": "node esbuild.config.mjs",
-		"build": "tsc --noEmit && node esbuild.config.mjs production",
+		"dev": "node scripts/esbuild.config.mjs",
+		"build": "tsc --noEmit && node scripts/esbuild.config.mjs production",
 		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {

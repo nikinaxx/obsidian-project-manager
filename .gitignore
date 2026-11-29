@@ -1,8 +1,8 @@
 # Dependencies
 node_modules/
 
-# Build output (built by npm run build / npm run dev)
-main.js
+# Build output (npm run build / npm run dev): the assembled plugin
+build/
 
 # Local settings (direnv: copy .envrc.example to .envrc)
 .envrc
