@@ -3,10 +3,12 @@ import type ProjectManagerPlugin from "./main";
 
 export interface ProjectManagerSettings {
     task_template: string;
+    meeting_template: string;
     projects_folder: string;
     project_category: string;
     active_statuses: string[];
     tasks_subfolder: string;
+    meetings_subfolder: string;
     people_category: string;
     tags: string[];
     when_values: string[];
@@ -21,10 +23,12 @@ export interface ProjectManagerSettings {
  */
 export const default_settings: ProjectManagerSettings = {
     task_template: "_Meta/Templates/Insert/Task.md",
+    meeting_template: "_Meta/Templates/Insert/Meeting.md",
     projects_folder: "Projects",
     project_category: "[[Projects]]",
     active_statuses: ["on", "ongoing"],
     tasks_subfolder: "Tasks",
+    meetings_subfolder: "Meetings",
     people_category: "[[People]]",
     tags: ["quick", "discuss", "waiting", "assigned"],
     when_values: ["today", "this-week", "later"],
@@ -62,6 +66,13 @@ export class ProjectManagerSettingTab extends PluginSettingTab {
         );
         this.text("default_when", "Default when", "Used until a value has been chosen once.");
 
+        this.heading("New meeting");
+        this.text(
+            "meeting_template",
+            "Meeting template",
+            "Path of the template new meeting notes are created from (via Templater).",
+        );
+
         this.heading("Projects and people");
         this.text(
             "projects_folder",
@@ -72,9 +83,14 @@ export class ProjectManagerSettingTab extends PluginSettingTab {
         this.list(
             "active_statuses",
             "Active statuses",
-            "Projects with these statuses appear in the New task window, comma-separated.",
+            "Projects with these statuses appear in the New task and New meeting windows, comma-separated.",
         );
         this.text("tasks_subfolder", "Tasks subfolder", "Task notes go into this folder next to the project note.");
+        this.text(
+            "meetings_subfolder",
+            "Meetings subfolder",
+            "Meeting notes go into this folder next to the project note.",
+        );
         this.text("people_category", "People category", "A note is a person if its category contains this.");
 
         this.heading("Order properties");

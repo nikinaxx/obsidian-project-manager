@@ -4,6 +4,16 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- *New meeting* command: creates `<project>/Meetings/<date> <topic>.md` from the
+  Meeting template with `project`, `date` and `attendees`.
+- Settings: *Meeting template*, *Meetings subfolder*.
+
+### Changed
+- The New task window forgets the last project once.
+
 ## [0.3.3] - 2026-11-29
 
 ### Added

@@ -2,6 +2,7 @@ import { Plugin, TFile } from "obsidian";
 import { register_base_links } from "./baseLinks";
 import { Completion } from "./completion";
 import { StartOfDay } from "./dayJob";
+import { NewMeeting } from "./newMeeting/createMeeting";
 import { NewTask } from "./newTask/createTask";
 import { OrderKeeper } from "./order";
 import { default_settings, ProjectManagerSettings, ProjectManagerSettingTab } from "./settings";
@@ -25,6 +26,7 @@ export default class ProjectManagerPlugin extends Plugin {
         const completion = new Completion(this.app, notes);
         const start_of_day = new StartOfDay(this.app, notes, order);
         const new_task = new NewTask(this.app, this.settings, notes, order);
+        const new_meeting = new NewMeeting(this.app, this.settings);
 
         this.registerInterval(window.setInterval(() => void start_of_day.run(false), day_check_interval_ms));
         this.app.workspace.onLayoutReady(() => {
@@ -55,6 +57,11 @@ export default class ProjectManagerPlugin extends Plugin {
             id: "new-task",
             name: "New task",
             callback: () => new_task.open(),
+        });
+        this.addCommand({
+            id: "new-meeting",
+            name: "New meeting",
+            callback: () => new_meeting.open(),
         });
     }
 

@@ -1,12 +1,10 @@
 import { App, Notice, TFile, TFolder } from "obsidian";
 import { OrderKeeper } from "../order";
 import type { ProjectManagerSettings } from "../settings";
-import { TaskNotes, has_category } from "../tasks";
+import { active_projects, people, ProjectChoice } from "../projects";
+import { TaskNotes, clean_name } from "../tasks";
 import type { TemplaterPlugin } from "../types";
-import { last_project_key, last_when_key, NewTaskModal, NewTaskValues, ProjectChoice } from "./NewTaskModal";
-
-/** Characters that are not allowed in file names (or break links). */
-const invalid_name_chars = /[\\/:*?"<>|#^[\]]/g;
+import { last_project_key, last_when_key, NewTaskModal, NewTaskValues } from "./NewTaskModal";
 
 /**
  * The "New task" command: creates a task note from the Task template (via Templater).
@@ -24,53 +22,19 @@ export class NewTask {
 
     open(): void
     {
-        const projects = this.active_projects();
+        const projects = active_projects(this.app, this.settings);
         new NewTaskModal(
             this.app,
             this.settings,
             projects,
-            this.people(),
+            people(this.app, this.settings),
             (values, open) => this.create(projects, values, open),
         ).open();
     }
 
-    /** Projects with an active status, labelled "Workspace › Project". */
-    private active_projects(): ProjectChoice[]
-    {
-        const { projects_folder, project_category, active_statuses, tasks_subfolder } = this.settings;
-        return this.app.vault.getMarkdownFiles()
-            .filter((f) => f.path.startsWith(projects_folder + "/") && f.parent)
-            .filter((f) => {
-                const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
-                if (!fm) {
-                    return false;
-                }
-                const status = fm.status === true ? "on" : String(fm.status ?? "").toLowerCase();
-                return has_category(fm, project_category) && active_statuses.includes(status);
-            })
-            .map((f) => ({
-                label: `${f.path.slice(projects_folder.length + 1).split("/")[0]} › ${f.parent!.name}`,
-                folder: `${f.parent!.path}/${tasks_subfolder}`,
-                project: `[[${f.basename}]]`,
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label));
-    }
-
-    /** Notes in the people category (outside _Meta, so the Person template is skipped). */
-    private people(): string[]
-    {
-        return this.app.vault.getMarkdownFiles()
-            .filter((f) => !f.path.startsWith("_Meta/"))
-            .filter((f) =>
-                has_category(this.app.metadataCache.getFileCache(f)?.frontmatter, this.settings.people_category)
-            )
-            .map((f) => f.basename)
-            .sort((a, b) => a.localeCompare(b));
-    }
-
     private async create(projects: ProjectChoice[], values: NewTaskValues, open: boolean): Promise<boolean>
     {
-        const name = values.name.replace(invalid_name_chars, "").replace(/\s+/g, " ").trim();
+        const name = clean_name(values.name);
         if (!name) {
             return fail("New task: name is empty");
         }
@@ -81,8 +45,9 @@ export class NewTask {
         if (!choice) {
             return fail("New task: no project selected");
         }
-        if (this.notes.exists(`${choice.folder}/${name}.md`)) {
-            return fail(`Task already exists: ${choice.folder}/${name}`);
+        const tasks_folder = `${choice.folder}/${this.settings.tasks_subfolder}`;
+        if (this.notes.exists(`${tasks_folder}/${name}.md`)) {
+            return fail(`Task already exists: ${tasks_folder}/${name}`);
         }
         const templater = (this.app.plugins.plugins["templater-obsidian"] as TemplaterPlugin | undefined)?.templater;
         const template = this.app.vault.getAbstractFileByPath(this.settings.task_template);
@@ -92,16 +57,16 @@ export class NewTask {
 
         this.app.saveLocalStorage(last_project_key, choice.folder);
         this.app.saveLocalStorage(last_when_key, values.when);
-        if (!this.notes.exists(choice.folder)) {
-            await this.app.vault.createFolder(choice.folder);
+        if (!this.notes.exists(tasks_folder)) {
+            await this.app.vault.createFolder(tasks_folder);
         }
-        const folder = this.app.vault.getAbstractFileByPath(choice.folder);
+        const folder = this.app.vault.getAbstractFileByPath(tasks_folder);
         if (!(folder instanceof TFolder)) {
-            return fail(`New task: ${choice.folder} is not a folder`);
+            return fail(`New task: ${tasks_folder} is not a folder`);
         }
 
         const key = this.settings.order_project;
-        const members = this.notes.in_folder(choice.folder);
+        const members = this.notes.in_folder(tasks_folder);
         const order_project = values.when === "today"
             ? await this.order.make_room_after_done(members, key)
             : this.order.bottom(members, key);
@@ -134,7 +99,7 @@ export class NewTask {
         if (open) {
             await this.app.workspace.getLeaf(false).openFile(file);
         } else {
-            const notice = new Notice(`Created task: ${name} → ${choice.folder} (click to open)`, 6000);
+            const notice = new Notice(`Created task: ${name} → ${tasks_folder} (click to open)`, 6000);
             notice.messageEl.style.cursor = "pointer";
             notice.messageEl.addEventListener("click", () => void this.app.workspace.getLeaf(false).openFile(file));
         }

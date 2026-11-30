@@ -15,6 +15,12 @@ export const today = (): string => local_date();
 /** A frontmatter date (string or Date-like) as YYYY-MM-DD, or null when empty. */
 export const as_date = (value: unknown): string | null => (value ? String(value).slice(0, 10) : null);
 
+/** Characters that are not allowed in file names (or break links). */
+const invalid_name_chars = /[\\/:*?"<>|#^[\]]/g;
+
+/** A name usable as a file name: invalid characters removed, spaces collapsed. */
+export const clean_name = (name: string): string => name.replace(invalid_name_chars, "").replace(/\s+/g, " ").trim();
+
 export const is_number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 export const is_task = (fm: FrontMatterCache | undefined): fm is FrontMatterCache => fm?.type === "task";

@@ -1,18 +1,10 @@
 import { App, Modal, Setting } from "obsidian";
+import type { ProjectChoice } from "../projects";
 import type { ProjectManagerSettings } from "../settings";
 
 /** Local storage (per device): the last chosen project folder and when. */
 export const last_project_key = "project-manager-last-project";
 export const last_when_key = "project-manager-last-when";
-
-export interface ProjectChoice {
-    /** "Workspace › Project" */
-    label: string;
-    /** Folder the task note goes into */
-    folder: string;
-    /** Link written to the project property */
-    project: string;
-}
 
 export interface NewTaskValues {
     name: string;

@@ -1,21 +1,35 @@
-/* New task window: lines only between groups, tighter rows.
+/* New task and New meeting windows: lines only between groups, tighter rows.
    Groups: Task/Project/When | Start/Scheduled/Due | Tags/Person | buttons
+           Topic/Project/Date | Attendees | buttons
    Selectors are this specific so they win over Obsidian's own setting-item rules. */
-.modal.project-manager-new-task .modal-content .setting-item:not(.project-manager-group) {
+.modal:is(.project-manager-new-task, .project-manager-new-meeting) .modal-content .setting-item:not(.project-manager-group) {
 	border-top: none;
 	padding: 6px 0;
 }
-.modal.project-manager-new-task .modal-content .setting-item.project-manager-group {
+.modal:is(.project-manager-new-task, .project-manager-new-meeting) .modal-content .setting-item.project-manager-group {
 	border-top: 1px solid var(--background-modifier-border);
 	margin-top: 6px;
 	padding-top: 12px;
 	padding-bottom: 6px;
 }
 /* Label column: left half, controls in the right half */
-.modal.project-manager-new-task .modal-content .setting-item-info {
+.modal:is(.project-manager-new-task, .project-manager-new-meeting) .modal-content .setting-item-info {
 	flex: 0 0 35%;
 }
 /* Controls aligned left (except the buttons row, the last row, which stays right) */
-.modal.project-manager-new-task .modal-content .setting-item:not(:last-child) .setting-item-control {
+.modal:is(.project-manager-new-task, .project-manager-new-meeting) .modal-content .setting-item:not(:last-child) .setting-item-control {
 	justify-content: flex-start;
+}
+/* Attendees: chosen people as buttons above the dropdown */
+.modal.project-manager-new-meeting .project-manager-attendees .setting-item-control {
+	flex-direction: column;
+	align-items: flex-start;
+}
+.modal.project-manager-new-meeting .project-manager-chosen {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.modal.project-manager-new-meeting .project-manager-chosen:empty {
+	display: none;
 }
