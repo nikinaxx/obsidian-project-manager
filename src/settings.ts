@@ -4,7 +4,10 @@ import type ProjectManagerPlugin from "./main";
 export interface ProjectManagerSettings {
     task_template: string;
     meeting_template: string;
+    project_template: string;
     projects_folder: string;
+    workspaces: string[];
+    workspace_note: string;
     project_category: string;
     active_statuses: string[];
     tasks_subfolder: string;
@@ -24,7 +27,10 @@ export interface ProjectManagerSettings {
 export const default_settings: ProjectManagerSettings = {
     task_template: "_Meta/Templates/Insert/Task.md",
     meeting_template: "_Meta/Templates/Insert/Meeting.md",
+    project_template: "_Meta/Templates/Insert/Project.md",
     projects_folder: "Projects",
+    workspaces: ["Private", "Domzy", "Strips"],
+    workspace_note: "{workspace} projects",
     project_category: "[[Projects]]",
     active_statuses: ["on", "ongoing"],
     tasks_subfolder: "Tasks",
@@ -71,6 +77,19 @@ export class ProjectManagerSettingTab extends PluginSettingTab {
             "meeting_template",
             "Meeting template",
             "Path of the template new meeting notes are created from (via Templater).",
+        );
+
+        this.heading("New project");
+        this.text(
+            "project_template",
+            "Project template",
+            "Path of the template new project notes are created from (via Templater).",
+        );
+        this.list("workspaces", "Workspaces", "Workspaces in the New project window, comma-separated.");
+        this.text(
+            "workspace_note",
+            "Workspace note",
+            "Note the workspace property of a new project links to; {workspace} is replaced by its name.",
         );
 
         this.heading("Projects and people");

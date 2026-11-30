@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { active_projects, people } from "../src/projects";
+import { active_projects, people, plan_project, ProjectValues } from "../src/projects";
 import { default_settings } from "../src/settings";
 import { make_vault } from "./double/app";
 
@@ -59,5 +59,48 @@ describe("people", () => {
 
     test("notes with the people category outside _Meta, sorted by name", () => {
         assert.deepEqual(people(vault.app, default_settings), ["Ana", "Bob", "Zoe"]);
+    });
+});
+
+describe("plan_project", () => {
+    const vault = make_vault({
+        "Projects/Private/Taken/Taken.md": project("on"),
+    });
+    const settings = { ...default_settings, workspaces: ["Private", "Strips"], workspace_note: "{workspace} projects" };
+    const plan = (changes: Partial<ProjectValues> = {}): ReturnType<typeof plan_project> =>
+        plan_project(vault.app, settings, { name: "Alpha", workspace: "Strips", ...changes });
+
+    test("folder and note named after the project, in the workspace folder", () => {
+        const result = plan();
+        assert.ok(result.ok);
+        assert.equal(result.folder, "Projects/Strips/Alpha");
+        assert.equal(result.name, "Alpha");
+    });
+
+    test("name is cleaned", () => {
+        const result = plan({ name: "  Al/pha:  2 " });
+        assert.ok(result.ok);
+        assert.equal(result.name, "Alpha 2");
+    });
+
+    test("workspace property links to the workspace note", () => {
+        const result = plan();
+        assert.ok(result.ok);
+        assert.deepEqual(result.properties, { workspace: ["[[Strips projects]]"] });
+    });
+
+    test("empty name", () => {
+        assert.deepEqual(plan({ name: " ? " }), { ok: false, error: "New project: name is empty" });
+    });
+
+    test("workspace not in the settings", () => {
+        assert.deepEqual(plan({ workspace: "Domzy" }), { ok: false, error: "New project: no workspace selected" });
+    });
+
+    test("project already exists", () => {
+        assert.deepEqual(plan({ name: "Taken", workspace: "Private" }), {
+            ok: false,
+            error: "Project already exists: Projects/Private/Taken",
+        });
     });
 });

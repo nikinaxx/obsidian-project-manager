@@ -14,6 +14,9 @@ Views, filters and notes stay in your vault as ordinary Bases and Markdown.
 - **New meeting window** (command *New meeting*): topic, project, date and attendees.
   Creates `<project>/Meetings/<date> <topic>.md` with `project`, `date` and `attendees`.
   Enter creates and opens the note, Ctrl/Cmd+Enter only creates it.
+- **New project window** (command *New project*): name and workspace (from the settings).
+  Creates `<projects>/<workspace>/<name>/<name>.md` with `workspace`.
+  Enter creates and opens the note, Ctrl/Cmd+Enter only creates it.
 - **Today order** (`order-today`): only tasks in Today have a number. A task that
   comes into Today goes right after the last task done today; a task that leaves gets
   its number cleared. Tasks done today keep their place.
@@ -24,13 +27,13 @@ Views, filters and notes stay in your vault as ordinary Bases and Markdown.
   Tasks plugin) complete that line instead and keep the note open.
 - **Buttons in Bases**: ↑/↓ to reorder (rows keep their numbers), a `when` menu, and
   links that set a property. They are formula links that the plugin handles in place.
-- **Settings**: template paths, folders, categories, tags, when values and the names of
-  the order properties.
+- **Settings**: template paths, workspaces, folders, categories, tags, when values and
+  the names of the order properties.
 
 ## Requirements
 
 - Obsidian 1.9 or newer (Bases)
-- [Templater](https://github.com/SilentVoid13/Templater) for creating task and meeting notes from a template
+- [Templater](https://github.com/SilentVoid13/Templater) for creating task, meeting and project notes from a template
 - [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) for recurring tasks (optional)
 
 ## Development

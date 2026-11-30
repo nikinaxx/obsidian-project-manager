@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { ProjectManagerSettings } from "./settings";
-import { has_category } from "./tasks";
+import { clean_name, has_category } from "./tasks";
 
 export interface ProjectChoice {
     /** "Workspace › Project" */
@@ -41,4 +41,31 @@ export function people(app: App, settings: ProjectManagerSettings): string[]
         .filter((f) => has_category(app.metadataCache.getFileCache(f)?.frontmatter, settings.people_category))
         .map((f) => f.basename)
         .sort((a, b) => a.localeCompare(b));
+}
+
+export interface ProjectValues {
+    name: string;
+    workspace: string;
+}
+
+export type ProjectPlan =
+    | { ok: true; folder: string; name: string; properties: { workspace: string[]; }; }
+    | { ok: false; error: string; };
+
+/** Where the project goes ("<projects>/<workspace>/<name>/<name>.md") and its workspace link. */
+export function plan_project(app: App, settings: ProjectManagerSettings, values: ProjectValues): ProjectPlan
+{
+    const name = clean_name(values.name);
+    if (!name) {
+        return { ok: false, error: "New project: name is empty" };
+    }
+    if (!settings.workspaces.includes(values.workspace)) {
+        return { ok: false, error: "New project: no workspace selected" };
+    }
+    const folder = `${settings.projects_folder}/${values.workspace}/${name}`;
+    if (app.vault.getAbstractFileByPath(folder)) {
+        return { ok: false, error: `Project already exists: ${folder}` };
+    }
+    const note = settings.workspace_note.replaceAll("{workspace}", values.workspace);
+    return { ok: true, folder, name, properties: { workspace: [`[[${note}]]`] } };
 }
