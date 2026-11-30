@@ -12,6 +12,10 @@ describe("TaskNotes.is_in_today", () => {
         "P/Tasks/assigned.md": task({ when: "today", tags: ["assigned"] }),
         "P/Tasks/future.md": task({ when: "today", start: local_date(3) }),
         "P/Tasks/later.md": task({ when: "later" }),
+        "P/Tasks/later done today.md": task({ when: "later", done: true, completed: today() }),
+        "P/Tasks/waiting done today.md": task({ when: "today", tags: ["waiting"], done: true, completed: today() }),
+        "P/Tasks/future done today.md": task({ when: "today", start: local_date(3), done: true, completed: today() }),
+        "P/Tasks/later done yesterday.md": task({ when: "later", done: true, completed: local_date(-1) }),
     });
     const notes = new TaskNotes(vault.app);
     const is_in_today = (name: string): boolean => notes.is_in_today(vault.file(`P/Tasks/${name}.md`));
@@ -39,5 +43,15 @@ describe("TaskNotes.is_in_today", () => {
 
     test("when is not today", () => {
         assert.equal(is_in_today("later"), false);
+    });
+
+    test("completed today, whatever its when, tags or start", () => {
+        assert.equal(is_in_today("later done today"), true);
+        assert.equal(is_in_today("waiting done today"), true);
+        assert.equal(is_in_today("future done today"), true);
+    });
+
+    test("completed yesterday with when: later", () => {
+        assert.equal(is_in_today("later done yesterday"), false);
     });
 });

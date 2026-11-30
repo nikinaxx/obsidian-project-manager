@@ -72,16 +72,19 @@ export class TaskNotes {
 
     /**
      * Whether a task is a row of the Today view. Must match the filters at the top of
-     * Tasks today.base: when is today, open or done today, started, not waiting/assigned.
+     * Tasks today.base: open with when today, started and not waiting/assigned; or completed today.
      */
     is_in_today(file: TFile): boolean
     {
         const cache = this.app.metadataCache.getFileCache(file);
         const fm = cache?.frontmatter;
-        if (!cache || !is_task(fm) || fm.when !== "today") {
+        if (!cache || !is_task(fm)) {
             return false;
         }
-        if (fm.done === true && as_date(fm.completed) !== today()) {
+        if (as_date(fm.completed) === today()) {
+            return true;
+        }
+        if (fm.done === true || fm.when !== "today") {
             return false;
         }
         const start = as_date(fm.start);
