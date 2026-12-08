@@ -4,11 +4,15 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.5.2] - 2026-12-08
+## [0.6.0] - 2026-12-08
 
 ### Added
 - Setting *Run automation on this device* (per device, off by default). Completion,
   order and start of day run only where it is on.
+
+### Changed
+- Project order: every task of a project is numbered 1…n (on ↑/↓ and at start of day).
+  New tasks go to the bottom; ↑/↓ moves a task ±1 in the whole project, from any view.
 
 ### Fixed
 - Conflicts with LiveSync when the plugin ran on several devices.

@@ -219,3 +219,76 @@ describe("on_moved", () => {
         assert.equal(vault.notes["Q/Tasks/q1.md"][project_key], 4);
     });
 });
+
+describe("project order", () => {
+    test("number_project: numbered keep their order, unnumbered done on top, open at the bottom", async () => {
+        const { vault, order, values } = setup({
+            "P/Tasks/b.md": task({ [project_key]: 7 }),
+            "P/Tasks/a.md": task({ [project_key]: 3 }),
+            "P/Tasks/c.md": task({ [project_key]: 7 }),
+            "P/Tasks/old done.md": task({ done: true }),
+            "P/Tasks/done late.md": task({ done: true, completed: "2026-12-02" }),
+            "P/Tasks/done early.md": task({ done: true, completed: "2026-11-02" }),
+            "P/Tasks/open late.md": task({ created: "2026-12-05" }),
+            "P/Tasks/open early.md": task({ created: "2026-11-05" }),
+            "Q/Tasks/other.md": task({ [project_key]: 40 }),
+        });
+        await order.number_project("P/Tasks");
+        assert.deepEqual(
+            values(project_key, [
+                "P/Tasks/old done.md",
+                "P/Tasks/done early.md",
+                "P/Tasks/done late.md",
+                "P/Tasks/a.md",
+                "P/Tasks/b.md",
+                "P/Tasks/c.md",
+                "P/Tasks/open early.md",
+                "P/Tasks/open late.md",
+            ]),
+            [1, 2, 3, 4, 5, 6, 7, 8],
+        );
+        assert.equal(vault.notes["Q/Tasks/other.md"][project_key], 40);
+    });
+
+    test("move_in_project: ±1 in the whole project, hidden neighbours included", async () => {
+        const { vault, order, values } = setup({
+            "P/Tasks/a.md": task({ [project_key]: 1 }),
+            "P/Tasks/done.md": task({ done: true, [project_key]: 2 }),
+            "P/Tasks/b.md": task({ [project_key]: 3 }),
+        });
+        await order.move_in_project(vault.file("P/Tasks/b.md"), -1);
+        assert.deepEqual(values(project_key, ["P/Tasks/a.md", "P/Tasks/b.md", "P/Tasks/done.md"]), [1, 2, 3]);
+        await order.move_in_project(vault.file("P/Tasks/a.md"), -1);
+        assert.equal(vault.notes["P/Tasks/a.md"][project_key], 1);
+    });
+
+    test("move_in_project: the first click numbers the project", async () => {
+        const { vault, order, values } = setup({
+            "P/Tasks/a.md": task({ [project_key]: 4 }),
+            "P/Tasks/b.md": task({ created: "2026-12-01" }),
+        });
+        await order.move_in_project(vault.file("P/Tasks/b.md"), -1);
+        assert.deepEqual(values(project_key, ["P/Tasks/b.md", "P/Tasks/a.md"]), [1, 2]);
+    });
+
+    test("reconcile_project: a task without a number goes to the bottom", async () => {
+        const { vault, order } = setup({
+            "P/Tasks/a.md": task({ [project_key]: 5 }),
+            "P/Tasks/new.md": task(),
+        });
+        await order.reconcile_project(vault.file("P/Tasks/new.md"));
+        assert.equal(vault.notes["P/Tasks/new.md"][project_key], 6);
+        await order.reconcile_project(vault.file("P/Tasks/a.md"));
+        assert.equal(vault.notes["P/Tasks/a.md"][project_key], 5);
+    });
+
+    test("number_all_projects: each project on its own", async () => {
+        const { order, values } = setup({
+            "P/Tasks/p.md": task({ [project_key]: 9 }),
+            "Q/Tasks/q1.md": task({ [project_key]: 2 }),
+            "Q/Tasks/q2.md": task({ [project_key]: 5 }),
+        });
+        await order.number_all_projects();
+        assert.deepEqual(values(project_key, ["P/Tasks/p.md", "Q/Tasks/q1.md", "Q/Tasks/q2.md"]), [1, 1, 2]);
+    });
+});

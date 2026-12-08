@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-project-manager",
-	"version": "0.5.2",
+	"version": "0.6.0",
 	"description": "Obsidian plugin: projects and task notes for one person. Today list with order, project checklists, New task window, buttons in bases.",
 	"main": "build/main.js",
 	"private": true,

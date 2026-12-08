@@ -1,15 +1,15 @@
 import { TFile } from "obsidian";
 import { Queue } from "./queue";
 import type { ProjectManagerSettings } from "./settings";
-import { TaskNotes, is_number, is_task } from "./tasks";
+import { TaskNotes, as_date, is_number, is_task } from "./tasks";
 
 /**
  * The two order properties.
  *
  * order-today   Only tasks in Today have a number. A task that comes into Today goes
  *               right after the last task done today; a task that leaves gets it cleared.
- * order-project A checklist of the whole project: done tasks keep their number.
- *               Set when a task is created or moved to another project, otherwise only by ↑/↓.
+ * order-project Every task of a project, 1…n from top to bottom. New and moved tasks go
+ *               to the bottom; ↑/↓ moves a task ±1 in the whole project.
  */
 export class OrderKeeper {
     /** True while the start-of-day job runs; single-note updates wait for it. */
@@ -94,12 +94,7 @@ export class OrderKeeper {
                 after_done = i + 1;
             }
         }
-        const today_list = [...numbered.slice(0, after_done), ...newcomers, ...numbered.slice(after_done)];
-        for (const [i, file] of today_list.entries()) {
-            if (value(file) !== i + 1) {
-                await this.notes.set(file, key, i + 1);
-            }
-        }
+        await this.write_numbers([...numbered.slice(0, after_done), ...newcomers, ...numbered.slice(after_done)], key);
     }
 
     /**
@@ -123,6 +118,66 @@ export class OrderKeeper {
                 await this.notes.set(file, key, numbers[k]);
             }
         }
+    }
+
+    /**
+     * Numbers the tasks of a project folder 1…n. Numbered tasks keep their order; unnumbered
+     * done tasks go above them (oldest completed first), unnumbered open ones below (oldest
+     * created first), then by name. Returns the tasks from top to bottom.
+     */
+    async number_project(folder: string): Promise<TFile[]>
+    {
+        const key = this.settings.order_project;
+        const fm = (f: TFile) => this.notes.frontmatter(f);
+        const by_name = (a: TFile, b: TFile): number => a.basename.localeCompare(b.basename);
+        const by_date = (property: string) => (a: TFile, b: TFile): number =>
+            (as_date(fm(a)?.[property]) ?? "").localeCompare(as_date(fm(b)?.[property]) ?? "") || by_name(a, b);
+        const members = this.notes.all().filter((f) => f.parent?.path === folder);
+        const numbered = members
+            .filter((f) => is_number(fm(f)?.[key]))
+            .sort((a, b) => fm(a)?.[key] - fm(b)?.[key] || by_name(a, b));
+        const unnumbered = members.filter((f) => !is_number(fm(f)?.[key]));
+        const done = unnumbered.filter((f) => fm(f)?.done === true).sort(by_date("completed"));
+        const open = unnumbered.filter((f) => fm(f)?.done !== true).sort(by_date("created"));
+        const list = [...done, ...numbered, ...open];
+        await this.write_numbers(list, key);
+        return list;
+    }
+
+    /** number_project() for every folder that holds tasks. */
+    async number_all_projects(): Promise<void>
+    {
+        const folders = new Set(this.notes.all().map((f) => f.parent?.path).filter((p) => p !== undefined));
+        for (const folder of folders) {
+            await this.number_project(folder);
+        }
+    }
+
+    /** ↑/↓ in a project: the task changes places with the one numbered ±1, visible or not. */
+    async move_in_project(file: TFile, step: number): Promise<void>
+    {
+        if (!file.parent) {
+            return;
+        }
+        const list = await this.number_project(file.parent.path);
+        const i = list.indexOf(file);
+        const j = i + step;
+        if (i < 0 || j < 0 || j >= list.length) {
+            return;
+        }
+        [list[i], list[j]] = [list[j], list[i]];
+        await this.write_numbers(list, this.settings.order_project);
+    }
+
+    /** A task without a project number goes to the bottom of its project. */
+    async reconcile_project(file: TFile): Promise<void>
+    {
+        const key = this.settings.order_project;
+        if (this.batching || !file.parent || is_number(this.notes.frontmatter(file)?.[key])) {
+            return;
+        }
+        const members = this.notes.in_folder(file.parent.path).filter((f) => f !== file);
+        await this.notes.set(file, key, this.bottom(members, key));
     }
 
     /**
@@ -154,6 +209,15 @@ export class OrderKeeper {
         }
         const folders = new Set(rows.map((f) => f.parent?.path).filter((p) => p !== undefined));
         return [...new Set([...rows, ...[...folders].flatMap((folder) => this.notes.in_folder(folder))])];
+    }
+
+    private async write_numbers(list: TFile[], key: string): Promise<void>
+    {
+        for (const [i, file] of list.entries()) {
+            if (this.notes.frontmatter(file)?.[key] !== i + 1) {
+                await this.notes.set(file, key, i + 1);
+            }
+        }
     }
 
     private has_order_today(file: TFile): boolean

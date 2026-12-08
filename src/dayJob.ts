@@ -13,6 +13,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => window.set
  *  - open tasks whose scheduled or due date arrived since the last processed day get
  *    when: today (only those dates, so a task you sent away is not pulled back)
  *  - then order-today is brought in line for all tasks (done yesterday: cleared)
+ *  - then every project is numbered 1…n
  */
 export class StartOfDay {
     private running = false;
@@ -39,6 +40,7 @@ export class StartOfDay {
                 this.app.saveLocalStorage(last_day_key, day);
             }
             await this.order.reconcile_all();
+            await this.order.number_all_projects();
         } finally {
             this.running = this.order.batching = false;
         }

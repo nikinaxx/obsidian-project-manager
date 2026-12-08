@@ -20,8 +20,8 @@ Views, filters and notes stay in your vault as ordinary Bases and Markdown.
 - **Today order** (`order-today`): only tasks in Today have a number. A task that
   comes into Today goes right after the last task done today; a task that leaves gets
   its number cleared. Tasks done today keep their place.
-- **Project order** (`order-project`): a checklist of the whole project, done tasks
-  included. New tasks for today go right after the last done one, others to the bottom.
+- **Project order** (`order-project`): every task of a project, 1…n from top to bottom.
+  New tasks go to the bottom; ↑/↓ moves a task ±1 in the whole project, from any view.
 - **Start of day**: open tasks whose scheduled or due date arrived are moved to today.
 - **Completion**: ticking `done` sets `completed`; recurring tasks (a 🔁 line from the
   Tasks plugin) complete that line instead and keep the note open.

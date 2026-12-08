@@ -71,6 +71,7 @@ export default class ProjectManagerPlugin extends Plugin {
                 const wrote = await completion.on_change(file, await this.app.vault.cachedRead(file), cache);
                 if (!wrote) {
                     await order.reconcile(file);
+                    await order.reconcile_project(file);
                 }
             });
         }));

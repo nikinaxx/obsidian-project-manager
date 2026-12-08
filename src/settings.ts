@@ -128,7 +128,11 @@ export class ProjectManagerSettingTab extends PluginSettingTab {
             "If you rename these, change the bases too (Tasks today.base, Project tasks.base) and rename the property in the task notes.",
         );
         this.text("order_today", "Today order", "Written by ↑/↓ in Today and set for tasks that come into Today.");
-        this.text("order_project", "Project order", "Written by ↑/↓ in project views and set for new tasks.");
+        this.text(
+            "order_project",
+            "Project order",
+            "Every task of a project, 1…n. ↑/↓ moves ±1; new tasks go to the bottom.",
+        );
     }
 
     private heading(name: string): void

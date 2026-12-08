@@ -8,7 +8,8 @@ import { TaskNotes } from "./tasks";
  *   obsidian://adv-uri?vault=Notes&filepath=<path>&…
  * The plugin handles them in place (instantly) instead of going through the system:
  *   &frontmatterkey=<key>&data=<value>    set a property
- *   &move=up|down[&key=<property>]        swap with the row above/below (default key: Today order)
+ *   &move=up|down[&key=<property>]        Today order (default): swap with the row above/below;
+ *                                         project order: ±1 in the whole project
  *   &menu=when                            menu with the when values from the settings
  * Other links, and links to unknown files, are left alone.
  */
@@ -40,7 +41,13 @@ export function register_base_links(plugin: ProjectManagerPlugin, notes: TaskNot
             await notes.set(file, key, params.get("data"));
         } else if (move === "up" || move === "down") {
             stop(event);
-            await move_row(link, file, move === "up" ? -1 : 1, params.get("key") ?? settings.order_today);
+            const step = move === "up" ? -1 : 1;
+            const order_key = params.get("key") ?? settings.order_today;
+            if (order_key === settings.order_project) {
+                await order.queue.run(() => order.move_in_project(file, step));
+            } else {
+                await move_row(link, file, step, order_key);
+            }
         } else if (Object.hasOwn(menus, menu)) {
             stop(event);
             show_menu(event, file, menu, menus[menu]);

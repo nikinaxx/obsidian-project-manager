@@ -8,7 +8,7 @@ import { last_project_key, last_when_key, NewTaskModal, NewTaskValues } from "./
 
 /**
  * The "New task" command: creates a task note from the Task template (via Templater).
- * order-project: when today -> right after the project's last done task, else the bottom.
+ * order-project: the bottom of the project.
  * order-today is set by OrderKeeper.reconcile when the new note comes into Today.
  */
 export class NewTask {
@@ -66,12 +66,9 @@ export class NewTask {
         }
 
         const key = this.settings.order_project;
-        const order_project = await this.order.queue.run(async () => {
-            const members = this.notes.in_folder(tasks_folder);
-            return values.when === "today"
-                ? await this.order.make_room_after_done(members, key)
-                : this.order.bottom(members, key);
-        });
+        const order_project = await this.order.queue.run(async () =>
+            (await this.order.number_project(tasks_folder)).length + 1
+        );
 
         const file = await templater.create_new_note_from_template(template, folder, name, false);
         if (!file) {
