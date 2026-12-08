@@ -66,7 +66,7 @@ export function register_base_links(plugin: ProjectManagerPlugin, notes: TaskNot
         if (!rows.every((f): f is TFile => f instanceof TFile)) {
             return;
         }
-        await order.swap(rows, i, j, key);
+        await order.queue.run(() => order.swap(rows, i, j, key));
     }
 
     /** Menu with the allowed values; the current one is ticked. */

@@ -1,4 +1,5 @@
 import { Plugin, TFile } from "obsidian";
+import { automation_on } from "./automation";
 import { register_base_links } from "./baseLinks";
 import { Completion } from "./completion";
 import { StartOfDay } from "./dayJob";
@@ -30,27 +31,48 @@ export default class ProjectManagerPlugin extends Plugin {
         const new_meeting = new NewMeeting(this.app, this.settings);
         const new_project = new NewProject(this.app, this.settings);
 
-        this.registerInterval(window.setInterval(() => void start_of_day.run(false), day_check_interval_ms));
+        const queue = order.queue;
+        const automation = (): boolean => automation_on(this.app);
+
+        this.registerInterval(window.setInterval(() => {
+            if (automation()) {
+                void queue.run(() => start_of_day.run(false));
+            }
+        }, day_check_interval_ms));
         this.app.workspace.onLayoutReady(() => {
-            completion.snapshot();
-            window.setTimeout(() => void start_of_day.run(true), startup_delay_ms);
+            completion.load();
+            window.setTimeout(() => {
+                if (automation()) {
+                    void queue.run(async () => {
+                        await completion.catch_up();
+                        await start_of_day.run(true);
+                    });
+                }
+            }, startup_delay_ms);
         });
 
         this.registerEvent(this.app.vault.on("rename", async (file, old_path) => {
             completion.on_rename(file.path, old_path);
             if (file instanceof TFile) {
-                await order.on_moved(file, old_path);
+                await queue.run(() => order.on_moved(file, old_path));
             }
         }));
 
-        this.registerEvent(this.app.metadataCache.on("changed", async (file, data, cache) => {
-            if (!is_task(cache.frontmatter)) {
+        this.registerEvent(this.app.metadataCache.on("changed", async (file) => {
+            notes.cache_updated(file.path);
+            if (!automation() || !is_task(notes.frontmatter(file))) {
                 return;
             }
-            const wrote = await completion.on_change(file, data, cache);
-            if (!wrote) {
-                await order.reconcile(file);
-            }
+            await queue.run(async () => {
+                const cache = this.app.metadataCache.getFileCache(file);
+                if (!cache || !is_task(cache.frontmatter)) {
+                    return;
+                }
+                const wrote = await completion.on_change(file, await this.app.vault.cachedRead(file), cache);
+                if (!wrote) {
+                    await order.reconcile(file);
+                }
+            });
         }));
 
         register_base_links(this, notes, order);

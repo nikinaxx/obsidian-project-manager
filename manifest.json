@@ -1,7 +1,7 @@
 {
 	"id": "project-manager",
 	"name": "Project Manager",
-	"version": "0.5.1",
+	"version": "0.5.2",
 	"minAppVersion": "1.9.0",
 	"description": "Projects and task notes for one person: a Today list with its own order, project checklists, a New task window and buttons in Bases.",
 	"author": "Nik Vozelj",

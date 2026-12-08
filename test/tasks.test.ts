@@ -1,7 +1,31 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { App } from "obsidian";
 import { TaskNotes, local_date, today } from "../src/tasks";
-import { make_vault, task } from "./double/app";
+import { type Frontmatter, make_vault, task } from "./double/app";
+
+describe("TaskNotes.frontmatter while the metadata cache lags", () => {
+    const on_disk: Record<string, Frontmatter> = { "P/Tasks/a.md": task({ "order-today": 5 }) };
+    const cached: Frontmatter = { ...on_disk["P/Tasks/a.md"] };
+    const app = {
+        metadataCache: { getFileCache: () => ({ frontmatter: cached }) },
+        fileManager: {
+            processFrontMatter: async (file: { path: string; }, change: (fm: Frontmatter) => void) =>
+                change(on_disk[file.path]),
+        },
+    } as unknown as App;
+    const vault = make_vault({ "P/Tasks/a.md": task() });
+    const file = vault.file("P/Tasks/a.md");
+    const notes = new TaskNotes(app);
+
+    test("shows what this plugin wrote until the cache re-reads the file", async () => {
+        await notes.set(file, "order-today", 6);
+        assert.equal(notes.frontmatter(file)?.["order-today"], 6);
+        cached["order-today"] = 7;
+        notes.cache_updated(file.path);
+        assert.equal(notes.frontmatter(file)?.["order-today"], 7);
+    });
+});
 
 describe("TaskNotes.is_in_today", () => {
     const vault = make_vault({

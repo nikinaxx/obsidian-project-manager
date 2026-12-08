@@ -5,6 +5,12 @@ export function local_date(offset_days = 0): string
 {
     const date = new Date();
     date.setDate(date.getDate() + offset_days);
+    return date_string(date);
+}
+
+/** A Date as local YYYY-MM-DD. */
+export function date_string(date: Date): string
+{
     const pad = (n: number): string => String(n).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
@@ -33,12 +39,21 @@ const blocking_tags = ["#waiting", "#assigned"];
 
 /** Task notes (type: task) as seen by Obsidian's metadata cache. */
 export class TaskNotes {
+    /** Frontmatter this plugin wrote that the metadata cache does not show yet. */
+    private readonly written = new Map<string, FrontMatterCache>();
+
     constructor(private readonly app: App)
     {}
 
     frontmatter(file: TFile): FrontMatterCache | undefined
     {
-        return this.app.metadataCache.getFileCache(file)?.frontmatter;
+        return this.written.get(file.path) ?? this.app.metadataCache.getFileCache(file)?.frontmatter;
+    }
+
+    /** Call when the metadata cache has re-read the file. */
+    cache_updated(path: string): void
+    {
+        this.written.delete(path);
     }
 
     all(): TFile[]
@@ -67,7 +82,10 @@ export class TaskNotes {
     /** Changes the frontmatter in the file (read, change and write in one step). */
     update(file: TFile, change: (fm: FrontMatterCache) => void): Promise<void>
     {
-        return this.app.fileManager.processFrontMatter(file, change);
+        return this.app.fileManager.processFrontMatter(file, (fm: FrontMatterCache) => {
+            change(fm);
+            this.written.set(file.path, { ...fm });
+        });
     }
 
     /**
@@ -77,7 +95,7 @@ export class TaskNotes {
     is_in_today(file: TFile): boolean
     {
         const cache = this.app.metadataCache.getFileCache(file);
-        const fm = cache?.frontmatter;
+        const fm = this.frontmatter(file);
         if (!cache || !is_task(fm)) {
             return false;
         }

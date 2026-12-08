@@ -69,6 +69,30 @@ describe("reconcile_all", () => {
         assert.deepEqual(values(today_key, ["P/Tasks/a.md", "P/Tasks/b.md"]), [1, 2]);
     });
 
+    test("numbers Today 1…n in its order; duplicates by name", async () => {
+        const { order, values } = setup({
+            "P/Tasks/hive.md": task({ when: "today", [today_key]: 1 }),
+            "P/Tasks/mail.md": task({ when: "today", [today_key]: 51 }),
+            "P/Tasks/fix shared.md": task({ when: "today", [today_key]: 51 }),
+            "P/Tasks/fix busy.md": task({ when: "today", [today_key]: 52 }),
+        });
+        await order.reconcile_all();
+        assert.deepEqual(
+            values(today_key, ["P/Tasks/hive.md", "P/Tasks/fix shared.md", "P/Tasks/mail.md", "P/Tasks/fix busy.md"]),
+            [1, 2, 3, 4],
+        );
+    });
+
+    test("newcomers go right after the last task done today", async () => {
+        const { order, values } = setup({
+            "P/Tasks/done.md": task({ when: "today", done: true, completed: today(), [today_key]: 4 }),
+            "P/Tasks/open.md": task({ when: "today", [today_key]: 9 }),
+            "P/Tasks/new.md": task({ when: "today" }),
+        });
+        await order.reconcile_all();
+        assert.deepEqual(values(today_key, ["P/Tasks/done.md", "P/Tasks/new.md", "P/Tasks/open.md"]), [1, 2, 3]);
+    });
+
     test("with nothing done, newcomers go to the top in name order", async () => {
         const { order, values } = setup({
             "P/Tasks/x.md": task({ when: "today", [today_key]: 1 }),

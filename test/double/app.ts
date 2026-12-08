@@ -19,15 +19,33 @@ export function task(properties: Frontmatter = {}): Frontmatter
     return { type: "task", done: false, ...properties };
 }
 
-export function make_vault(notes: Record<string, Frontmatter>): FakeVault
+/** `mtimes`: modification times by path (default: now). `storage`: local storage at the start. */
+export function make_vault(
+    notes: Record<string, Frontmatter>,
+    mtimes: Record<string, number> = {},
+    storage: Record<string, unknown> = {},
+): FakeVault
 {
     const files = new Map(Object.keys(notes).map((path) => [path, new TFile(path)]));
+    for (const [path, mtime] of Object.entries(mtimes)) {
+        files.get(path)!.stat.mtime = mtime;
+    }
     const is_folder = (path: string): boolean => [...files.keys()].some((p) => p.startsWith(path + "/"));
+    const local_storage = new Map(Object.entries(storage));
 
     const app = {
+        loadLocalStorage: (key: string) => local_storage.get(key) ?? null,
+        saveLocalStorage: (key: string, data: unknown) => {
+            if (data === null) {
+                local_storage.delete(key);
+            } else {
+                local_storage.set(key, data);
+            }
+        },
         vault: {
             getMarkdownFiles: () => [...files.values()],
             getAbstractFileByPath: (path: string) => files.get(path) ?? (is_folder(path) ? new TFolder(path) : null),
+            cachedRead: async () => "",
         },
         metadataCache: {
             getFileCache: (file: TFile) => (notes[file.path] ? { frontmatter: notes[file.path] } : null),

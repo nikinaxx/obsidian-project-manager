@@ -66,10 +66,12 @@ export class NewTask {
         }
 
         const key = this.settings.order_project;
-        const members = this.notes.in_folder(tasks_folder);
-        const order_project = values.when === "today"
-            ? await this.order.make_room_after_done(members, key)
-            : this.order.bottom(members, key);
+        const order_project = await this.order.queue.run(async () => {
+            const members = this.notes.in_folder(tasks_folder);
+            return values.when === "today"
+                ? await this.order.make_room_after_done(members, key)
+                : this.order.bottom(members, key);
+        });
 
         const file = await templater.create_new_note_from_template(template, folder, name, false);
         if (!file) {

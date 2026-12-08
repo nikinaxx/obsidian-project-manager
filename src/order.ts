@@ -1,4 +1,5 @@
 import { TFile } from "obsidian";
+import { Queue } from "./queue";
 import type { ProjectManagerSettings } from "./settings";
 import { TaskNotes, is_number, is_task } from "./tasks";
 
@@ -13,6 +14,8 @@ import { TaskNotes, is_number, is_task } from "./tasks";
 export class OrderKeeper {
     /** True while the start-of-day job runs; single-note updates wait for it. */
     batching = false;
+    /** Every job that reads and writes order or completion runs through this, never in parallel. */
+    readonly queue = new Queue();
 
     constructor(
         private readonly notes: TaskNotes,
@@ -67,7 +70,10 @@ export class OrderKeeper {
         }
     }
 
-    /** reconcile() for all task notes at once (newcomers in name order). */
+    /**
+     * reconcile() for all task notes at once (newcomers in name order), then Today is
+     * numbered 1…n in its current order, which also resolves duplicates.
+     */
     async reconcile_all(): Promise<void>
     {
         const key = this.settings.order_today;
@@ -75,20 +81,24 @@ export class OrderKeeper {
         for (const file of files.filter((f) => !this.notes.is_in_today(f) && this.has_order_today(f))) {
             await this.notes.set(file, key, null);
         }
+        const value = (f: TFile): unknown => this.notes.frontmatter(f)?.[key];
+        const by_name = (a: TFile, b: TFile): number => a.basename.localeCompare(b.basename);
         const inside = files.filter((f) => this.notes.is_in_today(f));
-        const newcomers = inside
-            .filter((f) => !is_number(this.notes.frontmatter(f)?.[key]))
-            .sort((a, b) => a.basename.localeCompare(b.basename));
-        if (newcomers.length === 0) {
-            return;
+        const numbered = inside
+            .filter((f) => is_number(value(f)))
+            .sort((a, b) => (value(a) as number) - (value(b) as number) || by_name(a, b));
+        const newcomers = inside.filter((f) => !is_number(value(f))).sort(by_name);
+        let after_done = 0;
+        for (const [i, file] of numbered.entries()) {
+            if (this.notes.frontmatter(file)?.done === true) {
+                after_done = i + 1;
+            }
         }
-        const first = await this.make_room_after_done(
-            inside.filter((f) => !newcomers.includes(f)),
-            key,
-            newcomers.length,
-        );
-        for (const [i, file] of newcomers.entries()) {
-            await this.notes.set(file, key, first + i);
+        const today_list = [...numbered.slice(0, after_done), ...newcomers, ...numbered.slice(after_done)];
+        for (const [i, file] of today_list.entries()) {
+            if (value(file) !== i + 1) {
+                await this.notes.set(file, key, i + 1);
+            }
         }
     }
 

@@ -29,6 +29,8 @@ Views, filters and notes stay in your vault as ordinary Bases and Markdown.
   links that set a property. They are formula links that the plugin handles in place.
 - **Settings**: template paths, workspaces, folders, categories, tags, when values and
   the names of the order properties.
+- **One automation device**: completion, order and start of day run only on the device
+  where *Run automation on this device* is on. Turn it on on one device only.
 
 ## Requirements
 

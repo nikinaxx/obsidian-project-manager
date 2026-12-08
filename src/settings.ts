@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
+import { automation_on, set_automation } from "./automation";
 import type ProjectManagerPlugin from "./main";
 
 export interface ProjectManagerSettings {
@@ -57,6 +58,16 @@ export class ProjectManagerSettingTab extends PluginSettingTab {
     override display(): void
     {
         this.containerEl.empty();
+
+        this.heading("This device");
+        new Setting(this.containerEl)
+            .setName("Run automation on this device")
+            .setDesc(
+                "Sets completed, completes recurring tasks, keeps the order and runs start of day. Turn on on one device only.",
+            )
+            .addToggle((toggle) =>
+                toggle.setValue(automation_on(this.app)).onChange((on) => set_automation(this.app, on))
+            );
 
         this.heading("New task");
         this.text(

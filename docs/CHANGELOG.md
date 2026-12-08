@@ -4,6 +4,18 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-08
+
+### Added
+- Setting *Run automation on this device* (per device, off by default). Completion,
+  order and start of day run only where it is on.
+
+### Fixed
+- Conflicts with LiveSync when the plugin ran on several devices.
+- Duplicate Today numbers: writes run one after another, and start of day numbers
+  Today 1…n.
+- A tick synced from another device gets the day the note was modified as `completed`.
+
 ## [0.5.1] - 2026-11-30
 
 ### Changed

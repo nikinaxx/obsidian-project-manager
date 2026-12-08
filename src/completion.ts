@@ -1,6 +1,9 @@
 import { App, CachedMetadata, Notice, TFile } from "obsidian";
-import { TaskNotes, as_date, is_task, today } from "./tasks";
+import { TaskNotes, as_date, date_string, is_task } from "./tasks";
 import type { TasksPlugin } from "./types";
+
+/** Local storage (per device): path -> done, as last seen, so ticks made while away are noticed. */
+const done_key = "project-manager-done";
 
 interface RecurringLine {
     index: number;
@@ -31,7 +34,8 @@ function date_after(text: string, emoji: string): string | null
 
 /**
  * Ticking and unticking task notes.
- *  - done ticked: completed = today; unticked: completed cleared
+ *  - done ticked: completed = the day the note was modified (the tick may come from
+ *    another device, synced later); unticked: completed cleared
  *  - recurring note (one open 🔁 line in the body): ticking completes that line via the
  *    Tasks plugin instead; the note stays open and goes back to later. Its scheduled,
  *    due and start are kept in sync with the open line.
@@ -46,10 +50,32 @@ export class Completion {
     )
     {}
 
-    snapshot(): void
+    /** The done states saved by the last session; without them, the current ones. */
+    load(): void
     {
+        const saved = this.app.loadLocalStorage(done_key) as Record<string, boolean> | null;
+        if (saved) {
+            for (const [path, done] of Object.entries(saved)) {
+                this.last_done.set(path, done);
+            }
+            return;
+        }
         for (const file of this.notes.all()) {
             this.last_done.set(file.path, this.notes.frontmatter(file)?.done === true);
+        }
+        this.save();
+    }
+
+    /** Handles ticks and unticks made while this device was not running. */
+    async catch_up(): Promise<void>
+    {
+        for (const file of this.notes.all()) {
+            const cache = this.app.metadataCache.getFileCache(file);
+            const seen = this.last_done.get(file.path);
+            if (!cache || seen === undefined || seen === (cache.frontmatter?.done === true)) {
+                continue;
+            }
+            await this.on_change(file, await this.app.vault.cachedRead(file), cache);
         }
     }
 
@@ -61,6 +87,7 @@ export class Completion {
         }
         this.last_done.set(path, done);
         this.last_done.delete(old_path);
+        this.save();
     }
 
     /**
@@ -76,7 +103,10 @@ export class Completion {
 
         const done = fm.done === true;
         const was_done = this.last_done.get(file.path); // undefined = not seen yet
-        this.last_done.set(file.path, done);
+        if (was_done !== done) {
+            this.last_done.set(file.path, done);
+            this.save();
+        }
         const recurring = find_recurring_line(data, cache);
 
         if (done && was_done === false && recurring) {
@@ -84,7 +114,7 @@ export class Completion {
             return true;
         }
         if (done && was_done === false && !fm.completed) {
-            await this.notes.set(file, "completed", today());
+            await this.notes.set(file, "completed", date_string(new Date(file.stat.mtime)));
             return true;
         }
         if (!done && fm.completed) {
@@ -95,6 +125,11 @@ export class Completion {
             await this.sync_recurring_dates(file, fm, recurring);
         }
         return false;
+    }
+
+    private save(): void
+    {
+        this.app.saveLocalStorage(done_key, Object.fromEntries(this.last_done));
     }
 
     /** One single write (line + done + when), so sync never sees a half state. */
