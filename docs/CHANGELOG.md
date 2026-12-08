@@ -13,6 +13,7 @@ All notable changes to this plugin. The format follows
 ### Changed
 - Project order: every task of a project is numbered 1…n (on ↑/↓ and at start of day).
   New tasks go to the bottom; ↑/↓ moves a task ±1 in the whole project, from any view.
+- Today order: always 1…n; ↑/↓ moves a task ±1 in Today, from any view.
 
 ### Fixed
 - Conflicts with LiveSync when the plugin ran on several devices.

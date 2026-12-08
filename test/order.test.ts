@@ -43,6 +43,16 @@ describe("reconcile", () => {
         assert.equal(vault.notes["P/Tasks/later.md"][today_key], null);
     });
 
+    test("a task that left Today: the rest close the gap", async () => {
+        const { vault, order, values } = setup({
+            "P/Tasks/a.md": task({ when: "today", [today_key]: 1 }),
+            "P/Tasks/left.md": task({ when: "later", [today_key]: 2 }),
+            "P/Tasks/b.md": task({ when: "today", [today_key]: 3 }),
+        });
+        await order.reconcile(vault.file("P/Tasks/left.md"));
+        assert.deepEqual(values(today_key, ["P/Tasks/a.md", "P/Tasks/left.md", "P/Tasks/b.md"]), [1, null, 2]);
+    });
+
     test("waits while the start-of-day job runs (batching)", async () => {
         const { vault, order } = setup({ "P/Tasks/a.md": task({ when: "today" }) });
         order.batching = true;
@@ -51,7 +61,7 @@ describe("reconcile", () => {
     });
 });
 
-describe("reconcile_all", () => {
+describe("number_today", () => {
     test("clears tasks done yesterday, waiting or not started yet; Today stays", async () => {
         const { order, values } = setup({
             "P/Tasks/a.md": task({ when: "today", done: true, completed: today(), [today_key]: 1 }),
@@ -60,7 +70,7 @@ describe("reconcile_all", () => {
             "P/Tasks/wait.md": task({ when: "today", tags: ["waiting"], [today_key]: 9 }),
             "P/Tasks/future.md": task({ when: "today", start: local_date(3), [today_key]: 5 }),
         });
-        await order.reconcile_all();
+        await order.number_today();
         assert.deepEqual(values(today_key, ["P/Tasks/old.md", "P/Tasks/wait.md", "P/Tasks/future.md"]), [
             null,
             null,
@@ -76,7 +86,7 @@ describe("reconcile_all", () => {
             "P/Tasks/fix shared.md": task({ when: "today", [today_key]: 51 }),
             "P/Tasks/fix busy.md": task({ when: "today", [today_key]: 52 }),
         });
-        await order.reconcile_all();
+        await order.number_today();
         assert.deepEqual(
             values(today_key, ["P/Tasks/hive.md", "P/Tasks/fix shared.md", "P/Tasks/mail.md", "P/Tasks/fix busy.md"]),
             [1, 2, 3, 4],
@@ -89,7 +99,7 @@ describe("reconcile_all", () => {
             "P/Tasks/open.md": task({ when: "today", [today_key]: 9 }),
             "P/Tasks/new.md": task({ when: "today" }),
         });
-        await order.reconcile_all();
+        await order.number_today();
         assert.deepEqual(values(today_key, ["P/Tasks/done.md", "P/Tasks/new.md", "P/Tasks/open.md"]), [1, 2, 3]);
     });
 
@@ -100,39 +110,13 @@ describe("reconcile_all", () => {
             "P/Tasks/n1.md": task({ when: "today" }),
             "P/Tasks/n2.md": task({ when: "today" }),
         });
-        await order.reconcile_all();
+        await order.number_today();
         assert.deepEqual(values(today_key, ["P/Tasks/n1.md", "P/Tasks/n2.md", "P/Tasks/x.md", "P/Tasks/y.md"]), [
             1,
             2,
             3,
             4,
         ]);
-    });
-});
-
-describe("make_room_after_done", () => {
-    test("a free spot moves nobody", async () => {
-        const { vault, task_notes, order } = setup({
-            "P/Tasks/a.md": task({ when: "today", done: true, completed: today(), [today_key]: 1 }),
-            "P/Tasks/c.md": task({ when: "today", [today_key]: 5 }),
-        });
-        const position = await order.make_room_after_done(task_notes.in_today(), today_key);
-        assert.equal(position, 2);
-        assert.equal(vault.notes["P/Tasks/c.md"][today_key], 5);
-    });
-
-    test("project: right after the last done task, the rest move down, other projects stay", async () => {
-        const { vault, task_notes, order, values } = setup({
-            "P/Tasks/d1.md": task({ done: true, [project_key]: 1 }),
-            "P/Tasks/o2.md": task({ [project_key]: 2 }),
-            "P/Tasks/d3.md": task({ done: true, [project_key]: 3 }),
-            "P/Tasks/o4.md": task({ [project_key]: 4 }),
-            "Q/Tasks/other.md": task({ [project_key]: 10 }),
-        });
-        const position = await order.make_room_after_done(task_notes.in_folder("P/Tasks"), project_key);
-        assert.equal(position, 4);
-        assert.deepEqual(values(project_key, ["P/Tasks/o2.md", "P/Tasks/o4.md"]), [2, 5]);
-        assert.equal(vault.notes["Q/Tasks/other.md"][project_key], 10);
     });
 });
 
@@ -147,55 +131,31 @@ describe("bottom", () => {
     });
 });
 
-describe("swap", () => {
-    test("rows keep the numbers the visible rows had; hidden rows are untouched", async () => {
+describe("move_in_today", () => {
+    test("±1 in the whole Today, tasks of other views included", async () => {
         const { vault, order, values } = setup({
-            "Private/Tasks/p1.md": task({ when: "today", [today_key]: 2 }),
-            "Strips/Tasks/s1.md": task({ when: "today", [today_key]: 3 }),
-            "Private/Tasks/p2.md": task({ when: "today", [today_key]: 5 }),
-            "Private/Tasks/p3.md": task({ when: "today", [today_key]: 6 }),
+            "Private/Tasks/p1.md": task({ when: "today", [today_key]: 1 }),
+            "Strips/Tasks/s1.md": task({ when: "today", [today_key]: 2 }),
+            "Private/Tasks/p2.md": task({ when: "today", [today_key]: 3 }),
         });
-        const rows = ["Private/Tasks/p1.md", "Private/Tasks/p2.md", "Private/Tasks/p3.md"].map(vault.file);
-        await order.swap(rows, 2, 1, today_key); // ↑ on p3
+        await order.move_in_today(vault.file("Private/Tasks/p2.md"), -1);
         assert.deepEqual(
-            values(today_key, ["Private/Tasks/p1.md", "Private/Tasks/p3.md", "Private/Tasks/p2.md"]),
-            [2, 5, 6],
+            values(today_key, ["Private/Tasks/p1.md", "Private/Tasks/p2.md", "Strips/Tasks/s1.md"]),
+            [1, 2, 3],
         );
-        assert.equal(vault.notes["Strips/Tasks/s1.md"][today_key], 3);
+        await order.move_in_today(vault.file("Private/Tasks/p1.md"), -1);
+        assert.equal(vault.notes["Private/Tasks/p1.md"][today_key], 1);
     });
 
-    test("a row without a number gets one after the highest in its project", async () => {
+    test("the first click numbers Today 1…n; tasks outside Today get none", async () => {
         const { vault, order, values } = setup({
-            "P/Tasks/a.md": task({ [project_key]: 1 }),
-            "P/Tasks/b.md": task(),
-            "P/Tasks/z.md": task({ [project_key]: 8 }),
+            "P/Tasks/a.md": task({ when: "today", [today_key]: 4 }),
+            "P/Tasks/b.md": task({ when: "today", [today_key]: 54 }),
+            "P/Tasks/c.md": task({ when: "today", [today_key]: 56 }),
+            "Q/Tasks/later.md": task({ when: "later" }),
         });
-        await order.swap(["P/Tasks/a.md", "P/Tasks/b.md"].map(vault.file), 1, 0, project_key);
-        assert.deepEqual(values(project_key, ["P/Tasks/b.md", "P/Tasks/a.md"]), [1, 9]);
-    });
-
-    test("projects never affect each other; hidden done tasks of the project count", async () => {
-        const { vault, order, values } = setup({
-            "A/Tasks/a.md": task({ [project_key]: 1 }),
-            "A/Tasks/b.md": task(),
-            "A/Tasks/c.md": task(),
-            "A/Tasks/hidden.md": task({ done: true, [project_key]: 4 }), // not a row: Ready hides done tasks
-            "B/Tasks/x.md": task({ [project_key]: 32 }),
-        });
-        await order.swap(["A/Tasks/a.md", "A/Tasks/b.md", "A/Tasks/c.md"].map(vault.file), 1, 0, project_key);
-        assert.deepEqual(values(project_key, ["A/Tasks/a.md", "A/Tasks/b.md", "A/Tasks/c.md"]), [5, 1, 6]);
-        assert.equal(vault.notes["B/Tasks/x.md"][project_key], 32);
-    });
-
-    test("Today: numbers continue after Today's highest; tasks outside Today get none", async () => {
-        const { vault, order, values } = setup({
-            "P/Tasks/t1.md": task({ when: "today", [today_key]: 1, [project_key]: 50 }),
-            "P/Tasks/t2.md": task({ when: "today" }),
-            "Q/Tasks/t3.md": task({ when: "today", [today_key]: 7 }), // in Today, hidden by the view
-            "Q/Tasks/later.md": task({ when: "later", [project_key]: 90 }),
-        });
-        await order.swap(["P/Tasks/t1.md", "P/Tasks/t2.md"].map(vault.file), 1, 0, today_key);
-        assert.deepEqual(values(today_key, ["P/Tasks/t2.md", "P/Tasks/t1.md"]), [1, 8]);
+        await order.move_in_today(vault.file("P/Tasks/c.md"), -1);
+        assert.deepEqual(values(today_key, ["P/Tasks/a.md", "P/Tasks/c.md", "P/Tasks/b.md"]), [1, 2, 3]);
         assert.equal(vault.notes["Q/Tasks/later.md"][today_key], undefined);
     });
 });

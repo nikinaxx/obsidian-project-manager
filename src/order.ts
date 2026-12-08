@@ -6,8 +6,8 @@ import { TaskNotes, as_date, is_number, is_task } from "./tasks";
 /**
  * The two order properties.
  *
- * order-today   Only tasks in Today have a number. A task that comes into Today goes
- *               right after the last task done today; a task that leaves gets it cleared.
+ * order-today   Every task in Today, 1…n; tasks outside Today have none. A task that comes
+ *               into Today goes right after the last task done today; ↑/↓ moves a task ±1.
  * order-project Every task of a project, 1…n from top to bottom. New and moved tasks go
  *               to the bottom; ↑/↓ moves a task ±1 in the whole project.
  */
@@ -23,30 +23,6 @@ export class OrderKeeper {
     )
     {}
 
-    /**
-     * Makes room for `count` entries right after the last done member (the highest
-     * number among done members; none done = the top). Members from that spot down
-     * move by `count`, but only if the spot is taken. Returns the first free number.
-     */
-    async make_room_after_done(members: TFile[], key: string, count = 1): Promise<number>
-    {
-        const numbered = members
-            .map((file) => ({
-                file,
-                value: this.notes.frontmatter(file)?.[key],
-                done: this.notes.frontmatter(file)?.done === true,
-            }))
-            .filter((m): m is { file: TFile; value: number; done: boolean; } => is_number(m.value));
-        const position = 1 + Math.max(0, ...numbered.filter((m) => m.done).map((m) => m.value));
-        const below = numbered.filter((m) => m.value >= position);
-        if (below.some((m) => m.value < position + count)) {
-            for (const m of below) {
-                await this.shift(m.file, key, count);
-            }
-        }
-        return position;
-    }
-
     /** The number after the highest one among the members. */
     bottom(members: TFile[], key: string): number
     {
@@ -54,27 +30,25 @@ export class OrderKeeper {
         return 1 + Math.max(0, ...values);
     }
 
-    /** Gives a task that came into Today its number, or clears it for a task that left. */
+    /** A task that came into or left Today: Today is numbered 1…n again. */
     async reconcile(file: TFile): Promise<void>
     {
         if (this.batching) {
             return;
         }
-        const key = this.settings.order_today;
         const inside = this.notes.is_in_today(file);
-        if (inside && !is_number(this.notes.frontmatter(file)?.[key])) {
-            const others = this.notes.in_today().filter((f) => f !== file);
-            await this.notes.set(file, key, await this.make_room_after_done(others, key));
-        } else if (!inside && this.has_order_today(file)) {
-            await this.notes.set(file, key, null);
+        const numbered = is_number(this.notes.frontmatter(file)?.[this.settings.order_today]);
+        if (inside ? !numbered : this.has_order_today(file)) {
+            await this.number_today();
         }
     }
 
     /**
-     * reconcile() for all task notes at once (newcomers in name order), then Today is
-     * numbered 1…n in its current order, which also resolves duplicates.
+     * Clears the number of tasks outside Today and numbers Today 1…n. Numbered tasks keep
+     * their order (ties by name); newcomers go right after the last task done today, by name.
+     * Returns Today from top to bottom.
      */
-    async reconcile_all(): Promise<void>
+    async number_today(): Promise<TFile[]>
     {
         const key = this.settings.order_today;
         const files = this.notes.all();
@@ -94,30 +68,15 @@ export class OrderKeeper {
                 after_done = i + 1;
             }
         }
-        await this.write_numbers([...numbered.slice(0, after_done), ...newcomers, ...numbered.slice(after_done)], key);
+        const list = [...numbered.slice(0, after_done), ...newcomers, ...numbered.slice(after_done)];
+        await this.write_numbers(list, key);
+        return list;
     }
 
-    /**
-     * Swaps rows i and j of a table. The rows keep the numbers they had, so rows hidden
-     * by the view's filters are never touched. Rows without a number (or with duplicates)
-     * get new numbers after the highest one in their list (see list_members).
-     */
-    async swap(rows: TFile[], i: number, j: number, key: string): Promise<void>
+    /** ↑/↓ in Today: the task changes places with the one numbered ±1, visible or not. */
+    async move_in_today(file: TFile, step: number): Promise<void>
     {
-        const numbers = [...new Set(rows.map((f) => this.notes.frontmatter(f)?.[key]).filter(is_number))].sort((a, b) =>
-            a - b
-        );
-        let next = this.bottom(this.list_members(rows, key), key);
-        while (numbers.length < rows.length) {
-            numbers.push(next++);
-        }
-        const order = [...rows];
-        [order[i], order[j]] = [order[j], order[i]];
-        for (const [k, file] of order.entries()) {
-            if (this.notes.frontmatter(file)?.[key] !== numbers[k]) {
-                await this.notes.set(file, key, numbers[k]);
-            }
-        }
+        await this.move(await this.number_today(), file, step, this.settings.order_today);
     }
 
     /**
@@ -159,14 +118,7 @@ export class OrderKeeper {
         if (!file.parent) {
             return;
         }
-        const list = await this.number_project(file.parent.path);
-        const i = list.indexOf(file);
-        const j = i + step;
-        if (i < 0 || j < 0 || j >= list.length) {
-            return;
-        }
-        [list[i], list[j]] = [list[j], list[i]];
-        await this.write_numbers(list, this.settings.order_project);
+        await this.move(await this.number_project(file.parent.path), file, step, this.settings.order_project);
     }
 
     /** A task without a project number goes to the bottom of its project. */
@@ -198,17 +150,15 @@ export class OrderKeeper {
         await this.notes.set(file, key, this.bottom(members, key));
     }
 
-    /**
-     * The tasks that share one order with the rows, hidden ones included: Today for the
-     * Today order, otherwise the project folders of the rows. Lists never affect each other.
-     */
-    private list_members(rows: TFile[], key: string): TFile[]
+    private async move(list: TFile[], file: TFile, step: number, key: string): Promise<void>
     {
-        if (key === this.settings.order_today) {
-            return [...new Set([...rows, ...this.notes.in_today()])];
+        const i = list.indexOf(file);
+        const j = i + step;
+        if (i < 0 || j < 0 || j >= list.length) {
+            return;
         }
-        const folders = new Set(rows.map((f) => f.parent?.path).filter((p) => p !== undefined));
-        return [...new Set([...rows, ...[...folders].flatMap((folder) => this.notes.in_folder(folder))])];
+        [list[i], list[j]] = [list[j], list[i]];
+        await this.write_numbers(list, key);
     }
 
     private async write_numbers(list: TFile[], key: string): Promise<void>
@@ -224,15 +174,5 @@ export class OrderKeeper {
     {
         const value = this.notes.frontmatter(file)?.[this.settings.order_today];
         return value !== null && value !== undefined && value !== "";
-    }
-
-    /** Reads the current value from the file itself, not from the cache. */
-    private shift(file: TFile, key: string, by: number): Promise<void>
-    {
-        return this.notes.update(file, (fm) => {
-            if (is_number(fm[key])) {
-                fm[key] += by;
-            }
-        });
     }
 }
