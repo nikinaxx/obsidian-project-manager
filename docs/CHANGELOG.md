@@ -4,6 +4,11 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Setting *Open files*: one `Open <name>` command per path, opens in the active tab.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added

@@ -93,6 +93,14 @@ export default class ProjectManagerPlugin extends Plugin {
             name: "New project",
             callback: () => new_project.open(),
         });
+        for (const path of this.settings.open_files) {
+            const name = (path.split("/").pop() ?? path).replace(/\.md$/, "");
+            this.addCommand({
+                id: `open:${path}`,
+                name: `Open ${name}`,
+                callback: () => void this.app.workspace.openLinkText(path, "", false),
+            });
+        }
     }
 
     async save_settings(): Promise<void>

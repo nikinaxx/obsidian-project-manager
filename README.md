@@ -17,6 +17,8 @@ Views, filters and notes stay in your vault as ordinary Bases and Markdown.
 - **New project window** (command *New project*): name and workspace (from the settings).
   Creates `<projects>/<workspace>/<name>/<name>.md` with `workspace`.
   Enter creates and opens the note, Ctrl/Cmd+Enter only creates it.
+- **Open commands** (setting *Open files*): one command `Open <name>` per path,
+  opens the file in the active tab.
 - **Today order** (`order-today`): every task in Today, 1…n; tasks outside Today have
   none. A task that comes into Today goes right after the last task done today; ↑/↓
   moves a task ±1 in Today, from any view.

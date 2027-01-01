@@ -19,6 +19,7 @@ export interface ProjectManagerSettings {
     default_when: string;
     order_today: string;
     order_project: string;
+    open_files: string[];
 }
 
 /**
@@ -42,6 +43,7 @@ export const default_settings: ProjectManagerSettings = {
     default_when: "later",
     order_today: "order-today",
     order_project: "order-project",
+    open_files: ["Projects/Tasks.md"],
 };
 
 type KeysOfType<T> = {
@@ -132,6 +134,13 @@ export class ProjectManagerSettingTab extends PluginSettingTab {
             "order_project",
             "Project order",
             "Every task of a project, 1…n. ↑/↓ moves ±1; new tasks go to the bottom.",
+        );
+
+        this.heading("Commands");
+        this.list(
+            "open_files",
+            "Open files",
+            "One Open … command per path, comma-separated. Reload the plugin after changing.",
         );
     }
 
